@@ -1,0 +1,16 @@
+{
+  "name": "cozy-pack",
+  "version": "1.0.0",
+  "description": "拾光收纳箱 · 治愈系手绘收纳拼图游戏",
+  "private": true,
+  "scripts": {
+    "build:www": "node build-www.mjs",
+    "android:sync": "node build-www.mjs && npx cap sync android",
+    "android:open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/core": "^9.2.1"
+  }
+}

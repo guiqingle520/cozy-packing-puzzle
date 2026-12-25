@@ -1,0 +1,10 @@
+{
+  "appId": "com.cozypack.game",
+  "appName": "拾光收纳箱",
+  "webDir": "www",
+  "backgroundColor": "#fbf4e6",
+  "android": {
+    "backgroundColor": "#fbf4e6",
+    "allowMixedContent": false
+  }
+}

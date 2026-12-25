@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>拾光收纳箱 · Cozy Pack</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Nunito:wght@600;700;800&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 顶部栏 -->
+    <header class="top-bar">
+      <div class="brand">
+        <span class="brand-icon" aria-hidden="true">🧳</span>
+        <div class="brand-text">
+          <h1>拾光收纳箱</h1>
+          <p id="scene-subtitle">第一章 · 早安便当盒</p>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <div class="progress-pill" id="progress-pill" title="已放入物件">
+          <span class="dot"></span>
+          <span id="placed-count">0 / 4</span>
+        </div>
+        <button id="btn-chapters" class="icon-btn" title="章节手册" aria-label="章节手册">📖</button>
+        <button id="btn-sound" class="icon-btn" title="音效开关" aria-label="音效开关">🔊</button>
+      </div>
+    </header>
+
+    <!-- 温馨开头便签 -->
+    <section class="story-strip" id="story-strip">
+      <span class="tape" aria-hidden="true"></span>
+      <p id="story-intro">把清晨的温柔一一放进便当盒里吧。</p>
+    </section>
+
+    <!-- 生活小叮嘱规则条（软规则提示） -->
+    <div class="rules-bar" id="rules-bar" aria-live="polite"></div>
+
+    <!-- 主游戏画布区域 -->
+    <main class="stage-wrap">
+      <canvas id="game-canvas" aria-label="拾光收纳箱游戏画布"></canvas>
+
+      <!-- 底部/悬浮工具栏 -->
+      <div class="tool-dock" role="toolbar" aria-label="操作工具栏">
+        <button id="btn-rotate" class="dock-btn" title="旋转选中物件 (R / 右键)">
+          <span class="btn-ico">↻</span>
+          <span class="btn-lbl">旋转</span>
+        </button>
+        <button id="btn-undo" class="dock-btn" title="撤销上一步 (Z)">
+          <span class="btn-ico">↶</span>
+          <span class="btn-lbl">撤销</span>
+        </button>
+        <button id="btn-hint" class="dock-btn dock-hint" title="轻轻提示一个位置 (H)">
+          <span class="btn-ico">💡</span>
+          <span class="btn-lbl">提示</span>
+        </button>
+        <button id="btn-reset" class="dock-btn" title="重新整理本关">
+          <span class="btn-ico">↺</span>
+          <span class="btn-lbl">重置</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- 底部操作微提示 -->
+    <footer class="hint-footer">
+      <span>拖拽放入收纳格</span>
+      <span class="sep">·</span>
+      <span>点选后按 <kbd>R</kbd> 或右键旋转</span>
+      <span class="sep">·</span>
+      <span>双击物件快速旋转</span>
+    </footer>
+  </div>
+
+  <!-- 开屏封面弹窗 -->
+  <div id="title-overlay" class="overlay visible">
+    <div class="paper-card title-card">
+      <div class="card-doodle">✿ ☁ ✿</div>
+      <div class="logo-stamp">COZY PACK</div>
+      <h2 class="title-heading">拾光收纳箱</h2>
+      <p class="title-desc">
+        十六段温暖的小日子，十六只待整理的手绘收纳箱。<br />
+        不急不躁，把每一件心爱之物安放在刚好合适的位置。
+      </p>
+      <div class="title-preview-icons" aria-hidden="true">
+        <span>🍙</span><span>🍵</span><span>📓</span><span>🐱</span><span>🌿</span><span>🧁</span><span>⛺</span><span>🏖️</span>
+      </div>
+      <button id="btn-start" class="primary-btn">打开第一只箱子</button>
+      <button id="btn-open-chapters-from-title" class="ghost-btn">浏览章节手册</button>
+    </div>
+  </div>
+
+  <!-- 过关剧情明信片 -->
+  <div id="win-overlay" class="overlay" aria-hidden="true">
+    <div class="postcard">
+      <div class="postcard-left">
+        <div class="postcard-stamp-mark" id="win-stamp-mark">收纳完成</div>
+        <div class="postcard-emoji" id="win-emoji">🍙</div>
+        <div class="postcard-chapter" id="win-chapter">第 1 章 · 早安便当盒</div>
+      </div>
+      <div class="postcard-divider"></div>
+      <div class="postcard-right">
+        <div class="postage-stamp">
+          <span id="win-date">04 / 12</span>
+        </div>
+        <h3 id="win-title">严丝合缝的清晨</h3>
+        <p class="postcard-story" id="win-story"></p>
+        <div class="postcard-stats" id="win-stats"></div>
+        <div class="postcard-actions">
+          <button id="btn-replay" class="ghost-btn">再整理一次</button>
+          <button id="btn-next-level" class="primary-btn">下一段时光 →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 章节手册弹窗 -->
+  <div id="chapters-overlay" class="overlay" aria-hidden="true">
+    <div class="paper-card chapters-card">
+      <div class="chapters-head">
+        <h3>章节手册</h3>
+        <button id="btn-close-chapters" class="icon-btn small" aria-label="关闭">✕</button>
+      </div>
+      <p class="chapters-sub" id="chapters-progress">已收集 0 / 16 枚完成印章</p>
+      <div class="chapters-grid" id="chapters-grid"></div>
+    </div>
+  </div>
+
+  <script type="module" src="src/game.js"></script>
+</body>
+</html>
