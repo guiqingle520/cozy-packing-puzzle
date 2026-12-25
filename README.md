@@ -2,6 +2,8 @@
 
 一款治愈系手绘收纳拼图游戏，采用纯原生 HTML5 Canvas + ES Modules + Web Audio API 构建，并通过 Capacitor 打包为 Android 应用。
 
+🔗 **在线试玩**：https://guiqingle520.github.io/cozy-packing-puzzle/
+
 ## 游戏特色
 
 - **16 个四季剧情关卡**：从春日的「早安便当盒」到冬日终章「搬家新家第一箱」，每关都有独立主题配色、收纳箱材质与过关剧情明信片。
