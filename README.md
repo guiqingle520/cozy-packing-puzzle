@@ -52,3 +52,16 @@ npm run android:open
 cd android
 ./gradlew assembleDebug
 ```
+
+### 3. GitHub Actions 自动打包
+
+仓库已配置 [`.github/workflows/build-android.yml`](.github/workflows/build-android.yml)：
+
+- **日常构建**：推送到 `main` 或发起 PR 时自动同步 Capacitor 资源并构建 Debug APK，产物保存为 Actions Artifact（保留 30 天）。
+- **手动触发**：在 GitHub Actions 页面点击 **Run workflow**，可按需选择 `debug` / `release` / `both`。
+- **发版构建**：推送 `v*` 标签（如 `git tag v1.0.0 && git push origin v1.0.0`）时自动打包并发布 GitHub Release。
+- **可选 Release 签名**：在仓库 **Settings → Secrets and variables → Actions** 中配置以下 4 个 Secrets 后，Release APK 将自动签名：
+  - `ANDROID_KEYSTORE_BASE64`（Keystore 文件的 Base64 编码）
+  - `ANDROID_KEYSTORE_PASSWORD`
+  - `ANDROID_KEY_ALIAS`
+  - `ANDROID_KEY_PASSWORD`
