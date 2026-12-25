@@ -1,4 +1,4 @@
-// 手绘卡通 / 清新治愈风 Canvas 绘制引擎
+// 手绘卡通 / 清新治愈风 Canvas 绘制引擎（全物件专属手绘插画版）
 const INK = "#4a3b32";
 
 let paperPatternCanvas = null;
@@ -11,12 +11,12 @@ export function getPaperPattern(ctx) {
     const pctx = paperPatternCanvas.getContext("2d");
     pctx.fillStyle = "rgba(0,0,0,0)";
     pctx.fillRect(0, 0, 160, 160);
-    // 淡淡的水彩纸纤维点与细纹
     for (let i = 0; i < 420; i++) {
       const x = Math.random() * 160;
       const y = Math.random() * 160;
       const r = Math.random() * 1.4;
-      pctx.fillStyle = Math.random() > 0.5 ? "rgba(130, 98, 68, 0.032)" : "rgba(255, 255, 255, 0.09)";
+      pctx.fillStyle =
+        Math.random() > 0.5 ? "rgba(130, 98, 68, 0.032)" : "rgba(255, 255, 255, 0.09)";
       pctx.beginPath();
       pctx.arc(x, y, r, 0, Math.PI * 2);
       pctx.fill();
@@ -37,7 +37,6 @@ export function getPaperPattern(ctx) {
   return ctx.createPattern(paperPatternCanvas, "repeat");
 }
 
-// 圆角矩形路径
 export function roundRectPath(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -63,18 +62,15 @@ export function drawStorageBox(ctx, level, boardRect, cellSize, time, decorPulse
   const outerH = h + pad * 2;
   const t = level.theme;
 
-  // 柔和地面阴影
   ctx.save();
   ctx.fillStyle = "rgba(86, 62, 42, 0.14)";
   roundRectPath(ctx, outerX + 5, outerY + 9, outerW, outerH, 24);
   ctx.fill();
 
-  // 箱体边框厚实手绘感
   ctx.fillStyle = t.boxBg;
   roundRectPath(ctx, outerX, outerY, outerW, outerH, 22);
   ctx.fill();
 
-  // 箱体木纹/织物斜向轻纹理
   ctx.save();
   roundRectPath(ctx, outerX, outerY, outerW, outerH, 22);
   ctx.clip();
@@ -88,13 +84,11 @@ export function drawStorageBox(ctx, level, boardRect, cellSize, time, decorPulse
   }
   ctx.restore();
 
-  // 描边
   ctx.strokeStyle = INK;
   ctx.lineWidth = 3;
   roundRectPath(ctx, outerX, outerY, outerW, outerH, 22);
   ctx.stroke();
 
-  // 内框虚线缝纫感
   ctx.strokeStyle = "rgba(74, 59, 50, 0.18)";
   ctx.lineWidth = 1.5;
   ctx.setLineDash([5, 5]);
@@ -102,8 +96,7 @@ export function drawStorageBox(ctx, level, boardRect, cellSize, time, decorPulse
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // 顶部可爱小织标
-  const tagW = Math.min(130, outerW * 0.44);
+  const tagW = Math.min(134, outerW * 0.46);
   const tagH = 22;
   const tagX = outerX + (outerW - tagW) / 2;
   const tagY = outerY - 12;
@@ -119,7 +112,6 @@ export function drawStorageBox(ctx, level, boardRect, cellSize, time, decorPulse
   ctx.textBaseline = "middle";
   ctx.fillText(t.label, tagX + tagW / 2, tagY + tagH / 2 + 0.5);
 
-  // 内凹底色区域
   ctx.fillStyle = t.cellBg;
   roundRectPath(ctx, x - 4, y - 4, w + 8, h + 8, 14);
   ctx.fill();
@@ -127,7 +119,6 @@ export function drawStorageBox(ctx, level, boardRect, cellSize, time, decorPulse
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // 网格单元
   const blockedMap = new Map();
   for (const b of level.blocked) {
     blockedMap.set(`${b.x},${b.y}`, b);
@@ -139,7 +130,8 @@ export function drawStorageBox(ctx, level, boardRect, cellSize, time, decorPulse
       const cy = y + r * cellSize;
       const isBlocked = blockedMap.has(`${c},${r}`);
       if (!isBlocked) {
-        ctx.fillStyle = (r + c) % 2 === 0 ? "rgba(255,255,255,0.42)" : "rgba(220,198,166,0.16)";
+        ctx.fillStyle =
+          (r + c) % 2 === 0 ? "rgba(255,255,255,0.42)" : "rgba(220,198,166,0.16)";
         roundRectPath(ctx, cx + 3, cy + 3, cellSize - 6, cellSize - 6, 8);
         ctx.fill();
         ctx.strokeStyle = t.cellStroke;
@@ -152,7 +144,6 @@ export function drawStorageBox(ctx, level, boardRect, cellSize, time, decorPulse
     }
   }
 
-  // 绘制固定障碍物（含跨格的睡着小橘猫！支持点击互动弹跳）
   for (const b of level.blocked) {
     const cx = x + b.x * cellSize;
     const cy = y + b.y * cellSize;
@@ -160,7 +151,6 @@ export function drawStorageBox(ctx, level, boardRect, cellSize, time, decorPulse
     drawBlockedDecor(ctx, b.kind, cx, cy, cellSize, time, decorPulse[key] || 0);
   }
 
-  // 角落手绘小铆钉
   const rivets = [
     [outerX + 12, outerY + 12],
     [outerX + outerW - 12, outerY + 12],
@@ -182,7 +172,6 @@ export function drawStorageBox(ctx, level, boardRect, cellSize, time, decorPulse
 
 function drawBlockedDecor(ctx, kind, cx, cy, s, time, pulse = 0) {
   ctx.save();
-  // 背景柔和底垫
   if (kind !== "cat_body") {
     ctx.fillStyle = "rgba(182, 152, 120, 0.22)";
     roundRectPath(ctx, cx + 3, cy + 3, s - 6, s - 6, 10);
@@ -200,7 +189,6 @@ function drawBlockedDecor(ctx, kind, cx, cy, s, time, pulse = 0) {
   }
 
   if (kind === "bow") {
-    // 蝴蝶结餐巾
     ctx.fillStyle = "#f7d9c4";
     roundRectPath(ctx, cx + 6, cy + 6, s - 12, s - 12, 12);
     ctx.fill();
@@ -219,7 +207,6 @@ function drawBlockedDecor(ctx, kind, cx, cy, s, time, pulse = 0) {
     ctx.fill();
     ctx.stroke();
   } else if (kind === "plant") {
-    // 多肉小盆栽
     ctx.fillStyle = "#d9926d";
     ctx.beginPath();
     ctx.moveTo(mx - s * 0.22, my + s * 0.04);
@@ -231,7 +218,6 @@ function drawBlockedDecor(ctx, kind, cx, cy, s, time, pulse = 0) {
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2;
     ctx.stroke();
-    // 叶子
     ctx.fillStyle = "#8ab87c";
     for (let i = -2; i <= 2; i++) {
       ctx.beginPath();
@@ -240,7 +226,6 @@ function drawBlockedDecor(ctx, kind, cx, cy, s, time, pulse = 0) {
       ctx.stroke();
     }
   } else if (kind === "lamp") {
-    // 暖黄小台灯
     const glow = 0.22 + Math.sin(time * 2.5) * 0.06;
     ctx.fillStyle = `rgba(255, 224, 125, ${glow})`;
     ctx.beginPath();
@@ -264,7 +249,6 @@ function drawBlockedDecor(ctx, kind, cx, cy, s, time, pulse = 0) {
     ctx.fill();
     ctx.stroke();
   } else if (kind === "cat_head") {
-    // 跨两格的睡着小橘猫！在头这一格一次画完整身体
     const breathe = Math.sin(time * 2.2) * 1.6;
     const bodyX = cx + 6;
     const bodyY = cy + 10 - breathe * 0.5;
@@ -276,13 +260,11 @@ function drawBlockedDecor(ctx, kind, cx, cy, s, time, pulse = 0) {
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2.4;
     ctx.stroke();
-    // 橘猫条纹
     ctx.fillStyle = "#de924c";
     for (let i = 0; i < 3; i++) {
       roundRectPath(ctx, cx + s * (0.95 + i * 0.22), bodyY + 2, s * 0.1, bodyH * 0.36, 4);
       ctx.fill();
     }
-    // 耳朵
     const earX = cx + s * 0.34;
     const earY = bodyY + 4;
     ctx.fillStyle = "#f2b472";
@@ -300,7 +282,6 @@ function drawBlockedDecor(ctx, kind, cx, cy, s, time, pulse = 0) {
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    // 闭着的小眼睛与微笑（点击会害羞笑+冒小爱心）
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -309,21 +290,23 @@ function drawBlockedDecor(ctx, kind, cx, cy, s, time, pulse = 0) {
     ctx.beginPath();
     ctx.arc(cx + s * 0.56, my + 1, 4.5, pulse > 0 ? Math.PI + 0.2 : 0.2, pulse > 0 ? -0.2 : Math.PI - 0.2);
     ctx.stroke();
-    // 腮红
     ctx.fillStyle = pulse > 0 ? "rgba(235, 110, 105, 0.72)" : "rgba(235, 130, 120, 0.45)";
     ctx.beginPath();
     ctx.arc(cx + s * 0.3, my + 7, 4 + pulse * 1.5, 0, Math.PI * 2);
     ctx.arc(cx + s * 0.62, my + 7, 4 + pulse * 1.5, 0, Math.PI * 2);
     ctx.fill();
-    // 尾巴（点击时轻轻摇摆）
     ctx.strokeStyle = "#f2b472";
     ctx.lineWidth = 8;
     ctx.lineCap = "round";
     ctx.beginPath();
     ctx.moveTo(bodyX + bodyW - 10, my + 6);
-    ctx.quadraticCurveTo(bodyX + bodyW + 2 + bounce, my - 10, bodyX + bodyW - 16, my - 12 - bounce * 0.6);
+    ctx.quadraticCurveTo(
+      bodyX + bodyW + 2 + bounce,
+      my - 10,
+      bodyX + bodyW - 16,
+      my - 12 - bounce * 0.6
+    );
     ctx.stroke();
-    // 小 Zzz / 心形漂浮
     const zOff = (time * 12) % 18;
     if (pulse > 0.1) {
       ctx.fillStyle = "#e06d70";
@@ -334,10 +317,7 @@ function drawBlockedDecor(ctx, kind, cx, cy, s, time, pulse = 0) {
       ctx.font = '700 10px "Nunito", sans-serif';
       ctx.fillText("z", cx + s * 0.72, cy + 12 - zOff * 0.4);
     }
-  } else if (kind === "cat_body") {
-    // 已被 cat_head 跨格绘制
   } else if (kind === "buckle") {
-    // 黄铜固定卡扣
     ctx.fillStyle = "#e6c373";
     roundRectPath(ctx, mx - s * 0.24, my - s * 0.24, s * 0.48, s * 0.48, 8);
     ctx.fill();
@@ -350,7 +330,6 @@ function drawBlockedDecor(ctx, kind, cx, cy, s, time, pulse = 0) {
     ctx.fill();
     ctx.stroke();
   } else if (kind === "strap") {
-    // 背包圆角织带
     ctx.fillStyle = "#95a7bf";
     roundRectPath(ctx, cx + 6, cy + 6, s - 12, s - 12, 16);
     ctx.fill();
@@ -369,10 +348,17 @@ function drawBlockedDecor(ctx, kind, cx, cy, s, time, pulse = 0) {
   ctx.restore();
 }
 
-// 绘制一个完整的 polyomino 收纳物件（含融合圆角、内部手绘小插画、阴影和选中高亮）
+// 绘制一个完整的 polyomino 收纳物件（支持弹性缩放、旋转插值、倾斜与落格暖光）
 export function drawPiece(ctx, piece, cells, originX, originY, cellSize, opts = {}) {
   const {
     scale = 1,
+    scaleX = 1,
+    scaleY = 1,
+    offsetX = 0,
+    offsetY = 0,
+    angleRad = 0,
+    glowAlpha = 0,
+    glowColor = "#fff4cc",
     lifted = false,
     selected = false,
     hintGlow = false,
@@ -383,8 +369,10 @@ export function drawPiece(ctx, piece, cells, originX, originY, cellSize, opts = 
 
   if (!cells.length) return;
 
-  // 计算包围盒中心用于缩放/旋转手感
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity;
   for (const [cx, cy] of cells) {
     if (cx < minX) minX = cx;
     if (cy < minY) minY = cy;
@@ -399,12 +387,27 @@ export function drawPiece(ctx, piece, cells, originX, originY, cellSize, opts = 
 
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.translate(centerX, centerY);
-  ctx.scale(scale, scale);
+  ctx.translate(centerX + offsetX, centerY + offsetY);
+  if (angleRad) ctx.rotate(angleRad);
+  ctx.scale(scale * scaleX, scale * scaleY);
   if (invalid) {
     ctx.translate(Math.sin(time * 42) * 3, 0);
   }
   ctx.translate(-centerX, -centerY);
+
+  // 落格/旋转柔光圈
+  if (glowAlpha > 0.01) {
+    ctx.save();
+    ctx.globalAlpha = alpha * glowAlpha * 0.45;
+    ctx.fillStyle = glowColor || piece.accent;
+    for (const [cx, cy] of cells) {
+      const px = originX + cx * cellSize + gap - 3;
+      const py = originY + cy * cellSize + gap - 3;
+      roundRectPath(ctx, px, py, cellSize - gap * 2 + 6, cellSize - gap * 2 + 6, 13);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 
   // 柔和阴影
   const shX = lifted ? 6 : 2;
@@ -417,7 +420,7 @@ export function drawPiece(ctx, piece, cells, originX, originY, cellSize, opts = 
     ctx.fill();
   }
 
-  // 主体填充（融合邻接边，减少内部割裂感）
+  // 主体填充
   ctx.fillStyle = invalid ? "#f7b5aa" : piece.color;
   for (const [cx, cy] of cells) {
     const px = originX + cx * cellSize;
@@ -435,7 +438,7 @@ export function drawPiece(ctx, piece, cells, originX, originY, cellSize, opts = 
     ctx.fill();
   }
 
-  // 顶部柔和高光条（增加手绘纸卡厚度感）
+  // 顶部柔和高光条
   ctx.fillStyle = "rgba(255, 255, 255, 0.36)";
   for (const [cx, cy] of cells) {
     const u = cellSet.has(`${cx},${cy - 1}`);
@@ -447,10 +450,10 @@ export function drawPiece(ctx, piece, cells, originX, originY, cellSize, opts = 
     }
   }
 
-  // 内部手绘装饰小图案
+  // 内部手绘专属生活插画
   drawPieceDoodle(ctx, piece, cells, originX, originY, cellSize);
 
-  // 仅在外边界绘制手绘深棕描边！
+  // 外边界手绘深棕描边
   ctx.strokeStyle = selected ? "#d46b57" : hintGlow ? "#d99b26" : INK;
   ctx.lineWidth = selected ? 3.2 : lifted ? 2.8 : 2.3;
   ctx.lineCap = "round";
@@ -488,7 +491,6 @@ export function drawPiece(ctx, piece, cells, originX, originY, cellSize, opts = 
   }
   ctx.stroke();
 
-  // 选中虚线光环
   if (selected) {
     ctx.strokeStyle = "rgba(212, 107, 87, 0.45)";
     ctx.lineWidth = 2;
@@ -505,10 +507,10 @@ export function drawPiece(ctx, piece, cells, originX, originY, cellSize, opts = 
   ctx.restore();
 }
 
-// 为每个物件画上可爱的全格手绘插画细节
+// 为全部 119 件物件（54 种 kind + 特殊同名 id）绘制专属手绘生活插画！
 function drawPieceDoodle(ctx, piece, cells, originX, originY, s) {
-  // 找到最靠中心的格子作为主图案位置
-  let avgX = 0, avgY = 0;
+  let avgX = 0,
+    avgY = 0;
   for (const [cx, cy] of cells) {
     avgX += cx;
     avgY += cy;
@@ -526,8 +528,11 @@ function drawPieceDoodle(ctx, piece, cells, originX, originY, s) {
     }
   }
 
-  // 根据物件材质，给每个附属格都铺上温暖的手绘纹理（斜纹/波点/格纹/芝士孔/织线）
   const k = piece.kind;
+  const itemKey = piece.baseId || piece.id || "";
+  const itemName = piece.name || "";
+
+  // 1. 附属格温暖手绘纹理底纹
   ctx.save();
   ctx.strokeStyle = piece.accent;
   ctx.fillStyle = piece.accent;
@@ -537,60 +542,417 @@ function drawPieceDoodle(ctx, piece, cells, originX, originY, s) {
     const py = originY + cy * s;
     const mx = px + s / 2;
     const my = py + s / 2;
-    if (k === "towel" || k === "blanket" || k === "fleece" || k === "linen" || k === "catmat") {
-      // 柔和织物条纹
-      ctx.globalAlpha = 0.22;
+    if (
+      k === "towel" ||
+      k === "blanket" ||
+      k === "fleece" ||
+      k === "linen" ||
+      k === "catmat" ||
+      k === "sleepingbag" ||
+      k === "mat"
+    ) {
+      ctx.globalAlpha = 0.2;
       for (let i = -1; i <= 1; i++) {
-        ctx.fillRect(px + s * 0.14, my + i * s * 0.22 - 2, s * 0.72, 4);
+        ctx.fillRect(px + s * 0.15, my + i * s * 0.22 - 1.5, s * 0.7, 3);
       }
     } else if (k === "baguette" || k === "cinnamon" || k === "roll") {
-      // 面包割痕斜纹
-      ctx.globalAlpha = 0.3;
+      ctx.globalAlpha = 0.28;
       ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(mx - s * 0.18, my + s * 0.12);
       ctx.lineTo(mx + s * 0.18, my - s * 0.12);
       ctx.stroke();
     } else if (k === "ruler") {
-      // 木尺刻度线
-      ctx.globalAlpha = 0.35;
+      ctx.globalAlpha = 0.34;
       for (let i = 1; i <= 3; i++) {
         const lx = px + (s * i) / 4;
         ctx.beginPath();
         ctx.moveTo(lx, py + s * 0.14);
-        ctx.lineTo(lx, py + s * (i === 2 ? 0.34 : 0.25));
+        ctx.lineTo(lx, py + s * (i === 2 ? 0.32 : 0.23));
         ctx.stroke();
       }
     } else if (k === "washi") {
-      // 纸胶带波点
-      ctx.globalAlpha = 0.28;
-      for (const [ox, oy] of [[-0.2, -0.15], [0.2, 0.15], [0.18, -0.2], [-0.18, 0.18]]) {
+      ctx.globalAlpha = 0.26;
+      for (const [ox, oy] of [
+        [-0.2, -0.15],
+        [0.2, 0.15],
+        [0.18, -0.2],
+        [-0.18, 0.18],
+      ]) {
         ctx.beginPath();
-        ctx.arc(mx + ox * s, my + oy * s, s * 0.055, 0, Math.PI * 2);
+        ctx.arc(mx + ox * s, my + oy * s, s * 0.05, 0, Math.PI * 2);
         ctx.fill();
       }
     } else if (cx !== bestCell[0] || cy !== bestCell[1]) {
-      // 其他物件在附属格上绘制精致小圆点或迷你小花/星尘
-      ctx.globalAlpha = 0.22;
+      ctx.globalAlpha = 0.2;
       ctx.beginPath();
-      ctx.arc(mx - s * 0.18, my - s * 0.14, Math.max(2, s * 0.045), 0, Math.PI * 2);
-      ctx.arc(mx + s * 0.16, my + s * 0.14, Math.max(2.5, s * 0.06), 0, Math.PI * 2);
+      ctx.arc(mx - s * 0.18, my - s * 0.14, Math.max(1.8, s * 0.042), 0, Math.PI * 2);
+      ctx.arc(mx + s * 0.16, my + s * 0.14, Math.max(2.2, s * 0.055), 0, Math.PI * 2);
       ctx.fill();
     }
   }
   ctx.restore();
 
-  // 主格上的精致手绘生活插画（尺寸放大，更有“真物件”感！）
+  // 2. 主格中心精致生活插画
   const mx = originX + (bestCell[0] + 0.5) * s;
   const my = originY + (bestCell[1] + 0.5) * s;
   const r = s * 0.34;
+
   ctx.save();
   ctx.strokeStyle = INK;
-  ctx.lineWidth = Math.max(1.4, s * 0.032);
+  ctx.lineWidth = Math.max(1.35, s * 0.032);
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
 
-  if (k === "onigiri") {
+  // 优先匹配具有鲜明特征的特定物件 ID
+  if (itemKey === "mask") {
+    // 狐狸小面具
+    ctx.fillStyle = "#fffdf8";
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.72, my - r * 0.15);
+    ctx.lineTo(mx - r * 0.62, my - r * 0.88);
+    ctx.lineTo(mx - r * 0.15, my - r * 0.45);
+    ctx.lineTo(mx + r * 0.15, my - r * 0.45);
+    ctx.lineTo(mx + r * 0.62, my - r * 0.88);
+    ctx.lineTo(mx + r * 0.72, my - r * 0.15);
+    ctx.quadraticCurveTo(mx + r * 0.68, my + r * 0.62, mx, my + r * 0.82);
+    ctx.quadraticCurveTo(mx - r * 0.68, my + r * 0.62, mx - r * 0.72, my - r * 0.15);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#e06d5e";
+    ctx.beginPath();
+    ctx.arc(mx - r * 0.38, my + r * 0.25, r * 0.13, 0, Math.PI * 2);
+    ctx.arc(mx + r * 0.38, my + r * 0.25, r * 0.13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(mx - r * 0.3, my - r * 0.02, r * 0.16, Math.PI + 0.3, -0.3);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(mx + r * 0.3, my - r * 0.02, r * 0.16, Math.PI + 0.3, -0.3);
+    ctx.stroke();
+  } else if (itemKey === "candy") {
+    // 红彤苹果糖
+    ctx.strokeStyle = "#b88456";
+    ctx.lineWidth = Math.max(2.2, s * 0.055);
+    ctx.beginPath();
+    ctx.moveTo(mx, my - r * 0.2);
+    ctx.lineTo(mx, my + r * 0.92);
+    ctx.stroke();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(1.35, s * 0.032);
+    ctx.fillStyle = "#e35b62";
+    ctx.beginPath();
+    ctx.arc(mx, my - r * 0.18, r * 0.58, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255,255,255,0.75)";
+    ctx.beginPath();
+    ctx.ellipse(mx - r * 0.22, my - r * 0.34, r * 0.14, r * 0.08, -0.6, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (itemKey === "fan") {
+    // 和风团扇
+    ctx.strokeStyle = "#a8744c";
+    ctx.lineWidth = Math.max(2.2, s * 0.05);
+    ctx.beginPath();
+    ctx.moveTo(mx, my + r * 0.3);
+    ctx.lineTo(mx, my + r * 0.92);
+    ctx.stroke();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(1.35, s * 0.032);
+    ctx.fillStyle = "#fff6ee";
+    ctx.beginPath();
+    ctx.ellipse(mx, my - r * 0.12, r * 0.68, r * 0.58, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#e37b6c";
+    ctx.beginPath();
+    ctx.arc(mx - r * 0.15, my - r * 0.15, r * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (itemKey === "windchime") {
+    // 玻璃风铃
+    ctx.fillStyle = "rgba(225, 246, 255, 0.88)";
+    ctx.beginPath();
+    ctx.arc(mx, my - r * 0.22, r * 0.52, Math.PI, 0);
+    ctx.lineTo(mx + r * 0.52, my + r * 0.08);
+    ctx.lineTo(mx - r * 0.52, my + r * 0.08);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(mx, my + r * 0.08);
+    ctx.lineTo(mx, my + r * 0.38);
+    ctx.stroke();
+    ctx.fillStyle = "#f7b2ad";
+    roundRectPath(ctx, mx - r * 0.16, my + r * 0.36, r * 0.32, r * 0.56, 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (itemKey === "vinyl") {
+    // 黑胶单曲碟
+    ctx.fillStyle = "#454c59";
+    ctx.beginPath();
+    ctx.arc(mx, my, r * 0.74, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#eb9d7f";
+    ctx.beginPath();
+    ctx.arc(mx, my, r * 0.28, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#fffaf0";
+    ctx.beginPath();
+    ctx.arc(mx, my, r * 0.08, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (itemKey === "musicbox") {
+    // 木质八音盒
+    ctx.fillStyle = "#d99b72";
+    roundRectPath(ctx, mx - r * 0.66, my - r * 0.36, r * 1.32, r * 0.96, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#f7da7c";
+    ctx.beginPath();
+    ctx.arc(mx, my + r * 0.12, r * 0.16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.font = `700 ${Math.round(r * 0.78)}px "Nunito", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("♪", mx + r * 0.06, my - r * 0.62);
+  } else if (itemKey === "tape" && itemName.includes("磁带")) {
+    // 复古磁带盒
+    ctx.fillStyle = "#fff8ee";
+    roundRectPath(ctx, mx - r * 0.78, my - r * 0.5, r * 1.56, r * 1.0, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = piece.accent;
+    roundRectPath(ctx, mx - r * 0.58, my - r * 0.3, r * 1.16, r * 0.46, 3);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.arc(mx - r * 0.3, my - r * 0.07, r * 0.14, 0, Math.PI * 2);
+    ctx.arc(mx + r * 0.3, my - r * 0.07, r * 0.14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (itemKey === "goggles") {
+    // 滑雪护目镜
+    ctx.fillStyle = "#fffaf2";
+    roundRectPath(ctx, mx - r * 0.84, my - r * 0.42, r * 1.68, r * 0.84, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#7ec4e0";
+    roundRectPath(ctx, mx - r * 0.68, my - r * 0.28, r * 1.36, r * 0.56, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(255,255,255,0.75)";
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.42, my - r * 0.12);
+    ctx.lineTo(mx - r * 0.16, my + r * 0.12);
+    ctx.stroke();
+  } else if (itemKey === "earmuff") {
+    // 毛绒小白耳罩
+    ctx.strokeStyle = piece.accent;
+    ctx.lineWidth = Math.max(2.4, s * 0.055);
+    ctx.beginPath();
+    ctx.arc(mx, my + r * 0.08, r * 0.58, Math.PI, 0);
+    ctx.stroke();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(1.35, s * 0.032);
+    ctx.fillStyle = "#fffaf5";
+    ctx.beginPath();
+    ctx.arc(mx - r * 0.56, my + r * 0.2, r * 0.3, 0, Math.PI * 2);
+    ctx.arc(mx + r * 0.56, my + r * 0.2, r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (itemKey === "gloves") {
+    // 连指保暖手套
+    ctx.fillStyle = "#fff6e3";
+    roundRectPath(ctx, mx - r * 0.46, my - r * 0.62, r * 0.92, r * 1.18, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(mx + r * 0.48, my + r * 0.02, r * 0.24, -1.2, 1.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = piece.accent;
+    roundRectPath(ctx, mx - r * 0.5, my + r * 0.34, r * 1.0, r * 0.28, 4);
+    ctx.fill();
+    ctx.stroke();
+  } else if (itemKey === "socks") {
+    // 软绒居家袜
+    ctx.fillStyle = "#fff4f5";
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.32, my - r * 0.65);
+    ctx.lineTo(mx + r * 0.22, my - r * 0.65);
+    ctx.lineTo(mx + r * 0.22, my + r * 0.12);
+    ctx.quadraticCurveTo(mx + r * 0.68, my + r * 0.2, mx + r * 0.62, my + r * 0.52);
+    ctx.quadraticCurveTo(mx + r * 0.52, my + r * 0.72, mx - r * 0.32, my + r * 0.58);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = piece.accent;
+    roundRectPath(ctx, mx - r * 0.36, my - r * 0.68, r * 0.62, r * 0.22, 3);
+    ctx.fill();
+    ctx.stroke();
+  } else if (itemKey === "mugset") {
+    // 情侣马克杯
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(2, s * 0.045);
+    ctx.beginPath();
+    ctx.arc(mx + r * 0.48, my + r * 0.06, r * 0.24, -Math.PI / 2, Math.PI / 2);
+    ctx.stroke();
+    ctx.lineWidth = Math.max(1.35, s * 0.032);
+    ctx.fillStyle = "#fff8f5";
+    roundRectPath(ctx, mx - r * 0.48, my - r * 0.38, r * 0.96, r * 0.96, 7);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#e06d70";
+    ctx.font = `700 ${Math.round(r * 0.62)}px "Nunito", sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("♥", mx, my + r * 0.12);
+  } else if (itemKey === "memoryframe") {
+    // 四季相框回忆
+    ctx.fillStyle = "#d99b66";
+    roundRectPath(ctx, mx - r * 0.74, my - r * 0.58, r * 1.48, r * 1.16, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#fffdf5";
+    ctx.fillRect(mx - r * 0.54, my - r * 0.38, r * 1.08, r * 0.76);
+    ctx.fillStyle = "#8ab87c";
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.5, my + r * 0.36);
+    ctx.lineTo(mx - r * 0.1, my - r * 0.06);
+    ctx.lineTo(mx + r * 0.48, my + r * 0.36);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#f2cf6c";
+    ctx.beginPath();
+    ctx.arc(mx + r * 0.28, my - r * 0.14, r * 0.14, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (itemKey === "dripper") {
+    // 陶瓷手冲滤杯
+    ctx.fillStyle = "#fffdf9";
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.68, my - r * 0.48);
+    ctx.lineTo(mx + r * 0.68, my - r * 0.48);
+    ctx.lineTo(mx + r * 0.24, my + r * 0.38);
+    ctx.lineTo(mx - r * 0.24, my + r * 0.38);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    roundRectPath(ctx, mx - r * 0.52, my + r * 0.38, r * 1.04, r * 0.18, 4);
+    ctx.fill();
+    ctx.stroke();
+  } else if (itemKey === "beans") {
+    // 烘焙咖啡豆
+    ctx.fillStyle = "#7d5238";
+    for (const [ox, oy, ang] of [
+      [-0.26, -0.06, -0.35],
+      [0.26, 0.12, 0.4],
+    ]) {
+      ctx.save();
+      ctx.translate(mx + ox * r, my + oy * r);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 0.34, r * 0.46, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.34);
+      ctx.quadraticCurveTo(r * 0.12, 0, 0, r * 0.34);
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else if (itemKey === "chestnut") {
+    // 糖炒栗子
+    ctx.fillStyle = "#915838";
+    ctx.beginPath();
+    ctx.moveTo(mx, my - r * 0.68);
+    ctx.quadraticCurveTo(mx + r * 0.86, my - r * 0.1, mx + r * 0.58, my + r * 0.54);
+    ctx.lineTo(mx - r * 0.58, my + r * 0.54);
+    ctx.quadraticCurveTo(mx - r * 0.86, my - r * 0.1, mx, my - r * 0.68);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#e6c39c";
+    roundRectPath(ctx, mx - r * 0.54, my + r * 0.28, r * 1.08, r * 0.3, 5);
+    ctx.fill();
+    ctx.stroke();
+  } else if (itemKey === "tangerine" || itemKey === "persimmon") {
+    // 蜜橘 / 柿子酥
+    ctx.fillStyle = itemKey === "persimmon" ? "#eb7d46" : "#f59b42";
+    ctx.beginPath();
+    ctx.ellipse(mx, my + r * 0.08, r * 0.66, r * 0.54, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#79a868";
+    ctx.beginPath();
+    ctx.ellipse(mx - r * 0.12, my - r * 0.44, r * 0.22, r * 0.11, -0.4, 0, Math.PI * 2);
+    ctx.ellipse(mx + r * 0.14, my - r * 0.44, r * 0.22, r * 0.11, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (itemKey === "candle") {
+    // 香薰玻璃烛
+    ctx.fillStyle = "#fff8e8";
+    roundRectPath(ctx, mx - r * 0.46, my - r * 0.16, r * 0.92, r * 0.84, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#ffad42";
+    ctx.beginPath();
+    ctx.moveTo(mx, my - r * 0.76);
+    ctx.quadraticCurveTo(mx + r * 0.28, my - r * 0.34, mx, my - r * 0.22);
+    ctx.quadraticCurveTo(mx - r * 0.28, my - r * 0.34, mx, my - r * 0.76);
+    ctx.fill();
+    ctx.stroke();
+  } else if (itemKey === "buttons") {
+    // 木质纽扣
+    ctx.fillStyle = "#deb083";
+    ctx.beginPath();
+    ctx.arc(mx, my, r * 0.68, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    for (const [ox, oy] of [
+      [-0.2, -0.2],
+      [0.2, -0.2],
+      [-0.2, 0.2],
+      [0.2, 0.2],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(mx + ox * r, my + oy * r, r * 0.09, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (itemKey === "bell") {
+    // 摇铃手摇锤
+    ctx.fillStyle = "#f2c85b";
+    ctx.beginPath();
+    ctx.arc(mx, my - r * 0.05, r * 0.5, Math.PI, 0);
+    ctx.lineTo(mx + r * 0.6, my + r * 0.42);
+    ctx.lineTo(mx - r * 0.6, my + r * 0.42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#a67046";
+    roundRectPath(ctx, mx - r * 0.14, my - r * 0.82, r * 0.28, r * 0.36, 4);
+    ctx.fill();
+    ctx.stroke();
+  } else if (itemKey === "maple") {
+    // 枫叶书签
+    ctx.fillStyle = "#e37254";
+    ctx.beginPath();
+    ctx.moveTo(mx, my - r * 0.74);
+    ctx.lineTo(mx + r * 0.26, my - r * 0.26);
+    ctx.lineTo(mx + r * 0.72, my - r * 0.18);
+    ctx.lineTo(mx + r * 0.34, my + r * 0.2);
+    ctx.lineTo(mx + r * 0.44, my + r * 0.62);
+    ctx.lineTo(mx, my + r * 0.38);
+    ctx.lineTo(mx - r * 0.44, my + r * 0.62);
+    ctx.lineTo(mx - r * 0.34, my + r * 0.2);
+    ctx.lineTo(mx - r * 0.72, my - r * 0.18);
+    ctx.lineTo(mx - r * 0.26, my - r * 0.26);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (k === "onigiri") {
     ctx.fillStyle = "#fffdf8";
     ctx.beginPath();
     ctx.moveTo(mx, my - r * 0.92);
@@ -646,20 +1008,110 @@ function drawPieceDoodle(ctx, piece, cells, originX, originY, s) {
     ctx.beginPath();
     ctx.arc(mx, my, r * 0.36, 0.2, Math.PI * 1.65);
     ctx.stroke();
+  } else if (k === "baguette") {
+    ctx.save();
+    ctx.translate(mx, my);
+    ctx.rotate(-0.35);
+    ctx.fillStyle = "#e8ad5a";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.88, r * 0.44, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = "#fff2d6";
+    for (const ox of [-0.36, 0, 0.36]) {
+      ctx.beginPath();
+      ctx.moveTo(ox * r - r * 0.1, -r * 0.18);
+      ctx.lineTo(ox * r + r * 0.1, r * 0.18);
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (k === "cinnamon") {
+    ctx.fillStyle = "#d9985f";
+    ctx.beginPath();
+    ctx.arc(mx, my, r * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = "#fff7eb";
+    ctx.lineWidth = Math.max(2, s * 0.042);
+    ctx.beginPath();
+    ctx.arc(mx, my, r * 0.46, 0, Math.PI * 1.55);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(mx, my, r * 0.2, 0.4, Math.PI * 1.8);
+    ctx.stroke();
+  } else if (k === "macaron") {
+    ctx.fillStyle = "#f5a9b8";
+    roundRectPath(ctx, mx - r * 0.72, my - r * 0.52, r * 1.44, r * 0.42, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#fff8ee";
+    roundRectPath(ctx, mx - r * 0.76, my - r * 0.12, r * 1.52, r * 0.24, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#f5a9b8";
+    roundRectPath(ctx, mx - r * 0.72, my + r * 0.1, r * 1.44, r * 0.4, 10);
+    ctx.fill();
+    ctx.stroke();
   } else if (k === "cookies" || k === "tart" || k === "puff") {
-    ctx.fillStyle = "#f2be6b";
+    ctx.fillStyle = k === "tart" ? "#ffd966" : k === "puff" ? "#f5cfa0" : "#f2be6b";
     ctx.beginPath();
     ctx.arc(mx, my, r * 0.7, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = "#8f5e3b";
-    for (const [ox, oy] of [[-0.25, -0.2], [0.22, -0.15], [0, 0.24], [0.25, 0.2]]) {
+    if (k === "tart") {
+      ctx.fillStyle = "#e06d70";
       ctx.beginPath();
-      ctx.arc(mx + ox * r, my + oy * r, r * 0.1, 0, Math.PI * 2);
+      ctx.arc(mx - r * 0.16, my - r * 0.06, r * 0.18, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = "#7fa87f";
+      ctx.beginPath();
+      ctx.arc(mx + r * 0.2, my + r * 0.12, r * 0.15, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (k === "puff") {
+      ctx.fillStyle = "#fffaf0";
+      ctx.beginPath();
+      ctx.arc(mx, my - r * 0.22, r * 0.36, Math.PI, 0);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = "#8f5e3b";
+      for (const [ox, oy] of [
+        [-0.25, -0.2],
+        [0.22, -0.15],
+        [0, 0.24],
+        [0.25, 0.2],
+      ]) {
+        ctx.beginPath();
+        ctx.arc(mx + ox * r, my + oy * r, r * 0.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
+  } else if (k === "cakeknife") {
+    ctx.fillStyle = "#e8eff5";
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.76, my - r * 0.16);
+    ctx.lineTo(mx + r * 0.18, my - r * 0.42);
+    ctx.lineTo(mx + r * 0.18, my + r * 0.18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#c98b55";
+    roundRectPath(ctx, mx + r * 0.18, my - r * 0.2, r * 0.6, r * 0.3, 5);
+    ctx.fill();
+    ctx.stroke();
+  } else if (k === "piping") {
+    ctx.fillStyle = "#fffaf2";
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.56, my - r * 0.62);
+    ctx.lineTo(mx + r * 0.44, my - r * 0.62);
+    ctx.lineTo(mx + r * 0.06, my + r * 0.42);
+    ctx.lineTo(mx - r * 0.18, my + r * 0.42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#8ebcd4";
+    ctx.fillRect(mx - r * 0.16, my + r * 0.42, r * 0.2, r * 0.24);
+    ctx.strokeRect(mx - r * 0.16, my + r * 0.42, r * 0.2, r * 0.24);
   } else if (k === "sausage") {
-    // 可爱小章鱼香肠
     ctx.fillStyle = "#d96b52";
     ctx.beginPath();
     ctx.arc(mx, my - r * 0.18, r * 0.44, 0, Math.PI * 2);
@@ -679,7 +1131,7 @@ function drawPieceDoodle(ctx, piece, cells, originX, originY, s) {
     ctx.arc(mx + r * 0.14, my - r * 0.2, r * 0.07, 0, Math.PI * 2);
     ctx.fill();
   } else if (k === "fish") {
-    ctx.fillStyle = "#76a4c7";
+    ctx.fillStyle = itemKey === "goldfish" ? "#eb7b59" : "#76a4c7";
     ctx.beginPath();
     ctx.ellipse(mx - r * 0.1, my, r * 0.62, r * 0.34, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -707,13 +1159,243 @@ function drawPieceDoodle(ctx, piece, cells, originX, originY, s) {
     ctx.moveTo(mx - r * 0.35, my + r * 0.2);
     ctx.quadraticCurveTo(mx, my - r * 0.3, mx + r * 0.42, my - r * 0.05);
     ctx.stroke();
-  } else if (k === "teatin" || k === "watering" || k === "pots" || k === "catnip" || k === "mat") {
-    ctx.fillStyle = piece.accent;
+  } else if (k === "wand") {
+    // 羽毛逗猫棒
+    ctx.strokeStyle = "#a67b56";
+    ctx.lineWidth = Math.max(2, s * 0.045);
     ctx.beginPath();
-    ctx.ellipse(mx - r * 0.32, my - r * 0.1, r * 0.46, r * 0.28, -0.6, 0, Math.PI * 2);
-    ctx.ellipse(mx + r * 0.32, my + r * 0.05, r * 0.46, r * 0.28, 0.5, 0, Math.PI * 2);
+    ctx.moveTo(mx - r * 0.65, my + r * 0.65);
+    ctx.lineTo(mx + r * 0.2, my - r * 0.2);
+    ctx.stroke();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(1.35, s * 0.032);
+    ctx.fillStyle = "#fff8f0";
+    ctx.beginPath();
+    ctx.ellipse(mx + r * 0.42, my - r * 0.44, r * 0.42, r * 0.2, -0.7, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    ctx.fillStyle = "#f2cf6c";
+    ctx.beginPath();
+    ctx.arc(mx + r * 0.14, my - r * 0.12, r * 0.14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (k === "catmat") {
+    // 猫爪抓抓垫
+    ctx.fillStyle = "#d99d62";
+    ctx.beginPath();
+    ctx.ellipse(mx, my + r * 0.16, r * 0.34, r * 0.26, 0, 0, Math.PI * 2);
+    ctx.fill();
+    for (const [ox, oy] of [
+      [-0.34, -0.22],
+      [-0.11, -0.36],
+      [0.14, -0.36],
+      [0.36, -0.22],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(mx + ox * r, my + oy * r, r * 0.13, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (k === "catnip") {
+    // 猫薄荷小抱枕 / 草莓针插
+    ctx.fillStyle = "#fff8ee";
+    roundRectPath(ctx, mx - r * 0.62, my - r * 0.52, r * 1.24, r * 1.04, 10);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = piece.accent;
+    ctx.beginPath();
+    ctx.ellipse(mx - r * 0.12, my, r * 0.24, r * 0.13, -0.5, 0, Math.PI * 2);
+    ctx.ellipse(mx + r * 0.14, my + r * 0.04, r * 0.22, r * 0.12, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (k === "teatin") {
+    // 茶叶圆铁罐
+    ctx.fillStyle = "#fff9ef";
+    roundRectPath(ctx, mx - r * 0.54, my - r * 0.48, r * 1.08, r * 1.06, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = piece.accent;
+    roundRectPath(ctx, mx - r * 0.6, my - r * 0.62, r * 1.2, r * 0.26, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(mx, my + r * 0.08, r * 0.26, r * 0.14, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (k === "watering") {
+    // 喷壶 / 细口手冲壶
+    ctx.fillStyle = "#fffaf2";
+    roundRectPath(ctx, mx - r * 0.44, my - r * 0.26, r * 0.88, r * 0.84, 9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.44, my + r * 0.1);
+    ctx.lineTo(mx - r * 0.86, my - r * 0.36);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(mx + r * 0.44, my + r * 0.14, r * 0.24, -Math.PI / 2, Math.PI / 2);
+    ctx.stroke();
+  } else if (k === "pots") {
+    // 陶土小花盆
+    ctx.fillStyle = "#d9825b";
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.54, my - r * 0.06);
+    ctx.lineTo(mx + r * 0.54, my - r * 0.06);
+    ctx.lineTo(mx + r * 0.38, my + r * 0.64);
+    ctx.lineTo(mx - r * 0.38, my + r * 0.64);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#79ab6a";
+    ctx.beginPath();
+    ctx.ellipse(mx - r * 0.22, my - r * 0.34, r * 0.26, r * 0.14, -0.6, 0, Math.PI * 2);
+    ctx.ellipse(mx + r * 0.22, my - r * 0.34, r * 0.26, r * 0.14, 0.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (k === "trowel") {
+    // 园艺小铲 / 黄铜勺
+    ctx.fillStyle = "#e8eff5";
+    ctx.beginPath();
+    ctx.moveTo(mx, my - r * 0.78);
+    ctx.quadraticCurveTo(mx + r * 0.52, my - r * 0.24, mx + r * 0.32, my + r * 0.14);
+    ctx.lineTo(mx - r * 0.32, my + r * 0.14);
+    ctx.quadraticCurveTo(mx - r * 0.52, my - r * 0.24, mx, my - r * 0.78);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#b87d4b";
+    roundRectPath(ctx, mx - r * 0.14, my + r * 0.14, r * 0.28, r * 0.62, 5);
+    ctx.fill();
+    ctx.stroke();
+  } else if (k === "seeds") {
+    // 种子信封袋
+    ctx.fillStyle = "#fff9eb";
+    roundRectPath(ctx, mx - r * 0.56, my - r * 0.66, r * 1.12, r * 1.32, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#7fa87f";
+    ctx.beginPath();
+    ctx.arc(mx, my + r * 0.08, r * 0.24, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (k === "shears") {
+    // 园艺剪 / 刺绣小剪刀
+    ctx.strokeStyle = "#7b8a9e";
+    ctx.lineWidth = Math.max(2.2, s * 0.048);
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.26, my + r * 0.18);
+    ctx.lineTo(mx + r * 0.36, my - r * 0.64);
+    ctx.moveTo(mx + r * 0.26, my + r * 0.18);
+    ctx.lineTo(mx - r * 0.36, my - r * 0.64);
+    ctx.stroke();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(1.35, s * 0.032);
+    ctx.fillStyle = piece.accent;
+    ctx.beginPath();
+    ctx.arc(mx - r * 0.34, my + r * 0.38, r * 0.24, 0, Math.PI * 2);
+    ctx.arc(mx + r * 0.34, my + r * 0.38, r * 0.24, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (k === "soil") {
+    // 营养麻布袋
+    ctx.fillStyle = "#c9ad8d";
+    roundRectPath(ctx, mx - r * 0.58, my - r * 0.3, r * 1.16, r * 0.96, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#dec4a4";
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.24, my - r * 0.3);
+    ctx.lineTo(mx - r * 0.42, my - r * 0.62);
+    ctx.lineTo(mx + r * 0.42, my - r * 0.62);
+    ctx.lineTo(mx + r * 0.24, my - r * 0.3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (k === "tags") {
+    // 木质挂牌 / 香囊吊牌
+    ctx.fillStyle = "#fff6e5";
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.46, my - r * 0.34);
+    ctx.lineTo(mx, my - r * 0.72);
+    ctx.lineTo(mx + r * 0.46, my - r * 0.34);
+    ctx.lineTo(mx + r * 0.46, my + r * 0.64);
+    ctx.lineTo(mx - r * 0.46, my + r * 0.64);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = piece.accent;
+    ctx.beginPath();
+    ctx.arc(mx, my - r * 0.38, r * 0.11, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (k === "watercolor") {
+    // 水彩颜料盘
+    ctx.fillStyle = "#fffdf8";
+    roundRectPath(ctx, mx - r * 0.76, my - r * 0.54, r * 1.52, r * 1.08, 6);
+    ctx.fill();
+    ctx.stroke();
+    const cols = ["#e06d70", "#f2cf6c", "#7fa87f", "#6fb3cf", "#b589c9", "#eb9d7f"];
+    cols.forEach((c, idx) => {
+      const cx = mx - r * 0.44 + (idx % 3) * r * 0.44;
+      const cy = my - r * 0.22 + Math.floor(idx / 3) * r * 0.44;
+      ctx.fillStyle = c;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.15, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  } else if (k === "origami") {
+    // 千纸鹤折纸
+    ctx.fillStyle = "#fff9ee";
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.75, my + r * 0.18);
+    ctx.lineTo(mx + r * 0.05, my - r * 0.66);
+    ctx.lineTo(mx + r * 0.72, my + r * 0.12);
+    ctx.lineTo(mx, my + r * 0.58);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(mx + r * 0.05, my - r * 0.66);
+    ctx.lineTo(mx, my + r * 0.58);
+    ctx.stroke();
+  } else if (k === "penbox") {
+    // 钢笔尖徽记
+    ctx.fillStyle = "#f5d77f";
+    ctx.beginPath();
+    ctx.moveTo(mx, my - r * 0.78);
+    ctx.lineTo(mx + r * 0.46, my + r * 0.12);
+    ctx.lineTo(mx + r * 0.28, my + r * 0.66);
+    ctx.lineTo(mx - r * 0.28, my + r * 0.66);
+    ctx.lineTo(mx - r * 0.46, my + r * 0.12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(mx, my - r * 0.76);
+    ctx.lineTo(mx, my + r * 0.06);
+    ctx.stroke();
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(mx, my + r * 0.12, r * 0.1, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (k === "washi") {
+    // 和纸胶带卷 / 软皮尺
+    ctx.fillStyle = piece.accent;
+    ctx.beginPath();
+    ctx.arc(mx, my, r * 0.66, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#fffaf0";
+    ctx.beginPath();
+    ctx.arc(mx, my, r * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (k === "ruler") {
+    // 胡桃木尺 / 口琴 / 钥匙板
+    ctx.fillStyle = "#fff6e3";
+    roundRectPath(ctx, mx - r * 0.8, my - r * 0.34, r * 1.6, r * 0.68, 5);
+    ctx.fill();
+    ctx.stroke();
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(mx + i * r * 0.26, my - r * 0.32);
+      ctx.lineTo(mx + i * r * 0.26, my - r * (i % 2 === 0 ? 0.02 : 0.14));
+      ctx.stroke();
+    }
   } else if (k === "notebook" || k === "starbook" || k === "journal" || k === "postcard") {
     ctx.fillStyle = "#fffdf7";
     roundRectPath(ctx, mx - r * 0.64, my - r * 0.74, r * 1.28, r * 1.48, 4);
@@ -731,6 +1413,9 @@ function drawPieceDoodle(ctx, piece, cells, originX, originY, s) {
       ctx.beginPath();
       ctx.arc(mx + r * 0.28, my + r * 0.2, r * 0.14, 0, Math.PI * 2);
       ctx.fill();
+    } else if (k === "postcard") {
+      ctx.fillStyle = "#eb9d7f";
+      ctx.fillRect(mx + r * 0.18, my - r * 0.56, r * 0.26, r * 0.22);
     }
   } else if (k === "camera") {
     ctx.fillStyle = "#fff8ee";
@@ -761,15 +1446,31 @@ function drawPieceDoodle(ctx, piece, cells, originX, originY, s) {
     ctx.fill();
     ctx.stroke();
   } else if (k === "lantern" || k === "flashlight") {
-    ctx.fillStyle = "#ffe48a";
-    ctx.beginPath();
-    ctx.arc(mx, my, r * 0.62, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = "#fff9dc";
-    ctx.beginPath();
-    ctx.arc(mx, my, r * 0.28, 0, Math.PI * 2);
-    ctx.fill();
+    if (k === "flashlight") {
+      ctx.fillStyle = "#fff3d1";
+      roundRectPath(ctx, mx - r * 0.26, my - r * 0.2, r * 0.52, r * 0.88, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ffe07d";
+      ctx.beginPath();
+      ctx.moveTo(mx - r * 0.44, my - r * 0.62);
+      ctx.lineTo(mx + r * 0.44, my - r * 0.62);
+      ctx.lineTo(mx + r * 0.28, my - r * 0.2);
+      ctx.lineTo(mx - r * 0.28, my - r * 0.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = "#ffe48a";
+      ctx.beginPath();
+      ctx.arc(mx, my, r * 0.62, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#fff9dc";
+      ctx.beginPath();
+      ctx.arc(mx, my, r * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+    }
   } else if (k === "honey") {
     ctx.fillStyle = "#f2b84b";
     roundRectPath(ctx, mx - r * 0.54, my - r * 0.36, r * 1.08, r * 1.06, 10);
@@ -779,8 +1480,140 @@ function drawPieceDoodle(ctx, piece, cells, originX, originY, s) {
     roundRectPath(ctx, mx - r * 0.48, my - r * 0.58, r * 0.96, r * 0.32, 5);
     ctx.fill();
     ctx.stroke();
+  } else if (k === "mat" || k === "sleepingbag") {
+    // 卷筒野餐垫 / 羽绒睡袋卷
+    ctx.fillStyle = "#fff9ef";
+    roundRectPath(ctx, mx - r * 0.74, my - r * 0.44, r * 1.48, r * 0.88, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = piece.accent;
+    ctx.fillRect(mx - r * 0.34, my - r * 0.44, r * 0.16, r * 0.88);
+    ctx.fillRect(mx + r * 0.18, my - r * 0.44, r * 0.16, r * 0.88);
+  } else if (k === "stool") {
+    // 折叠露营凳
+    ctx.strokeStyle = "#8c6239";
+    ctx.lineWidth = Math.max(2.2, s * 0.048);
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.5, my - r * 0.24);
+    ctx.lineTo(mx + r * 0.46, my + r * 0.64);
+    ctx.moveTo(mx + r * 0.5, my - r * 0.24);
+    ctx.lineTo(mx - r * 0.46, my + r * 0.64);
+    ctx.stroke();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(1.35, s * 0.032);
+    ctx.fillStyle = piece.accent;
+    roundRectPath(ctx, mx - r * 0.64, my - r * 0.52, r * 1.28, r * 0.3, 5);
+    ctx.fill();
+    ctx.stroke();
+  } else if (k === "binoculars") {
+    // 双筒望远镜
+    ctx.fillStyle = "#6c8cab";
+    roundRectPath(ctx, mx - r * 0.68, my - r * 0.5, r * 0.54, r * 1.0, 6);
+    ctx.fill();
+    ctx.stroke();
+    roundRectPath(ctx, mx + r * 0.14, my - r * 0.5, r * 0.54, r * 1.0, 6);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillRect(mx - r * 0.16, my - r * 0.14, r * 0.32, r * 0.26);
+    ctx.fillStyle = "#d9f2ff";
+    ctx.beginPath();
+    ctx.arc(mx - r * 0.41, my + r * 0.24, r * 0.16, 0, Math.PI * 2);
+    ctx.arc(mx + r * 0.41, my + r * 0.24, r * 0.16, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (k === "thermos") {
+    // 保温水壶
+    ctx.fillStyle = "#fffaf2";
+    roundRectPath(ctx, mx - r * 0.4, my - r * 0.46, r * 0.8, r * 1.18, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = piece.accent;
+    roundRectPath(ctx, mx - r * 0.34, my - r * 0.72, r * 0.68, r * 0.3, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillRect(mx - r * 0.4, my + r * 0.04, r * 0.8, r * 0.22);
+  } else if (k === "shells") {
+    // 海边扇贝壳
+    ctx.fillStyle = "#ffe8ec";
+    ctx.beginPath();
+    ctx.arc(mx, my + r * 0.1, r * 0.66, Math.PI, 0);
+    ctx.lineTo(mx + r * 0.26, my + r * 0.58);
+    ctx.lineTo(mx - r * 0.26, my + r * 0.58);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = piece.accent;
+    for (const ox of [-0.32, 0, 0.32]) {
+      ctx.beginPath();
+      ctx.moveTo(mx, my + r * 0.52);
+      ctx.lineTo(mx + ox * r, my - r * 0.28);
+      ctx.stroke();
+    }
+  } else if (k === "sunscreen") {
+    // 防晒乳软管
+    ctx.fillStyle = "#fff9eb";
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.48, my - r * 0.62);
+    ctx.lineTo(mx + r * 0.48, my - r * 0.62);
+    ctx.lineTo(mx + r * 0.32, my + r * 0.42);
+    ctx.lineTo(mx - r * 0.32, my + r * 0.42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#f5a638";
+    ctx.beginPath();
+    ctx.arc(mx, my - r * 0.14, r * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    roundRectPath(ctx, mx - r * 0.24, my + r * 0.42, r * 0.48, r * 0.24, 3);
+    ctx.fill();
+    ctx.stroke();
+  } else if (k === "sandals") {
+    // 海滩人字拖
+    ctx.fillStyle = "#fff8ee";
+    ctx.beginPath();
+    ctx.ellipse(mx, my, r * 0.46, r * 0.72, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = piece.accent;
+    ctx.lineWidth = Math.max(2.2, s * 0.048);
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.34, my + r * 0.16);
+    ctx.lineTo(mx, my - r * 0.34);
+    ctx.lineTo(mx + r * 0.34, my + r * 0.16);
+    ctx.stroke();
+  } else if (k === "buckle") {
+    // 黄铜发条钥匙
+    ctx.fillStyle = "#f5cf64";
+    ctx.beginPath();
+    ctx.arc(mx - r * 0.22, my - r * 0.22, r * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(mx + r * 0.04, my + r * 0.04);
+    ctx.lineTo(mx + r * 0.62, my + r * 0.62);
+    ctx.lineTo(mx + r * 0.42, my + r * 0.78);
+    ctx.stroke();
+  } else if (k === "linen" || k === "towel" || k === "blanket" || k === "fleece") {
+    // 折叠衬衫 / 毛巾 / 针织毯
+    ctx.fillStyle = "#fffdf8";
+    roundRectPath(ctx, mx - r * 0.66, my - r * 0.54, r * 1.32, r * 1.08, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = piece.accent;
+    if (k === "linen") {
+      // 小衬衫领口
+      ctx.beginPath();
+      ctx.moveTo(mx - r * 0.36, my - r * 0.52);
+      ctx.lineTo(mx, my - r * 0.12);
+      ctx.lineTo(mx + r * 0.36, my - r * 0.52);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // 束带蝴蝶结腰封
+      ctx.fillRect(mx - r * 0.66, my - r * 0.12, r * 1.32, r * 0.24);
+    }
   } else {
-    // 温暖通用的手绘小花朵徽记
+    // 兜底：精致四叶小花徽记
     ctx.fillStyle = piece.accent;
     ctx.globalAlpha = 0.82;
     for (let i = 0; i < 4; i++) {
@@ -799,6 +1632,33 @@ function drawPieceDoodle(ctx, piece, cells, originX, originY, s) {
   ctx.restore();
 }
 
+// 为「拾光小物图鉴」在迷你 Canvas 上居中绘制任意物件缩略图
+export function renderPieceThumbnail(canvas, piece, cssSize = 56) {
+  if (!canvas || !piece) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = cssSize * dpr;
+  canvas.height = cssSize * dpr;
+  canvas.style.width = `${cssSize}px`;
+  canvas.style.height = `${cssSize}px`;
+
+  const c = canvas.getContext("2d");
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.clearRect(0, 0, cssSize, cssSize);
+
+  const cells = piece.cells || [[0, 0]];
+  let maxX = 0,
+    maxY = 0;
+  for (const [cx, cy] of cells) {
+    if (cx + 1 > maxX) maxX = cx + 1;
+    if (cy + 1 > maxY) maxY = cy + 1;
+  }
+  const pad = 6;
+  const cellSize = Math.min((cssSize - pad * 2) / Math.max(1, maxX), (cssSize - pad * 2) / Math.max(1, maxY), 26);
+  const ox = (cssSize - maxX * cellSize) / 2;
+  const oy = (cssSize - maxY * cellSize) / 2;
+  drawPiece(c, piece, cells, ox, oy, cellSize);
+}
+
 // 过关时的温馨“盖箱系丝带”庆祝动画
 export function drawClosingRibbon(ctx, level, boardRect, cellSize, p) {
   const { x, y, w, h } = boardRect;
@@ -813,13 +1673,11 @@ export function drawClosingRibbon(ctx, level, boardRect, cellSize, p) {
   const bowP = Math.max(0, Math.min(1, (p - 0.35) / 0.65));
 
   ctx.save();
-  // 半透明柔光箱盖轻落
   ctx.globalAlpha = lidP * 0.36;
   ctx.fillStyle = "#fffaf0";
   roundRectPath(ctx, outerX, outerY, outerW, outerH, 22);
   ctx.fill();
 
-  // 横竖十字丝带滑入
   ctx.globalAlpha = Math.min(1, lidP * 1.2);
   ctx.fillStyle = ribbonColor;
   const rw = Math.max(18, cellSize * 0.34);
@@ -832,7 +1690,6 @@ export function drawClosingRibbon(ctx, level, boardRect, cellSize, p) {
   ctx.strokeRect(outerX, outerY + outerH / 2 - rw / 2, hLen, rw);
   ctx.strokeRect(outerX + outerW / 2 - rw / 2, outerY, rw, vLen);
 
-  // 中央可爱蝴蝶结弹出
   if (bowP > 0) {
     const scale = 0.2 + Math.sin(bowP * Math.PI * 0.65) * 0.9;
     const cx = outerX + outerW / 2;
@@ -850,32 +1707,6 @@ export function drawClosingRibbon(ctx, level, boardRect, cellSize, p) {
     ctx.arc(0, 0, rw * 0.42, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-  }
-  ctx.restore();
-}
-
-// 绘制飘浮的治愈微尘与花瓣粒子
-export function drawAmbientParticles(ctx, particles) {
-  ctx.save();
-  for (const p of particles) {
-    ctx.globalAlpha = p.alpha;
-    ctx.fillStyle = p.color;
-    ctx.translate(p.x, p.y);
-    ctx.rotate(p.rot);
-    if (p.shape === "petal") {
-      ctx.beginPath();
-      ctx.ellipse(0, 0, p.size, p.size * 0.55, 0, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (p.shape === "star") {
-      ctx.beginPath();
-      ctx.arc(0, 0, p.size * 0.7, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.beginPath();
-      ctx.arc(0, 0, p.size, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.setTransform(p.dpr, 0, 0, p.dpr, 0, 0);
   }
   ctx.restore();
 }

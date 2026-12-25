@@ -3,17 +3,36 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#fbf4e6" />
   <title>拾光收纳箱 · Cozy Pack</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23fbf4e6'/%3E%3Crect x='11' y='11' width='42' height='42' rx='10' fill='%23e9d4b4' stroke='%234a3b32' stroke-width='3'/%3E%3Crect x='16' y='16' width='32' height='32' rx='6' fill='%23fff9ee'/%3E%3Crect x='11' y='28' width='42' height='8' fill='%23eb9d7f' stroke='%234a3b32' stroke-width='2.2'/%3E%3Crect x='28' y='11' width='8' height='42' fill='%23eb9d7f' stroke='%234a3b32' stroke-width='2.2'/%3E%3Ccircle cx='32' cy='32' r='4.5' fill='%23fff4dc' stroke='%234a3b32' stroke-width='2.2'/%3E%3C/svg%3E"
+  />
+  <!-- 非阻塞异步加载在线手绘字体，离线或弱网下零白屏即时回退本地圆体/黑体 -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Nunito:wght@600;700;800&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Nunito:wght@600;700;800&family=Noto+Sans+SC:wght@400;500;700&display=swap"
+    rel="stylesheet"
+    media="print"
+    onload="this.media='all'"
+  />
+  <noscript>
+    <link
+      href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Nunito:wght@600;700;800&family=Noto+Sans+SC:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+  </noscript>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="src/vfx.css" />
 </head>
 <body>
   <div id="app">
     <!-- 顶部栏 -->
     <header class="top-bar">
-      <div class="brand">
+      <div class="brand" id="brand-home" role="button" tabindex="0" title="回到封面">
         <span class="brand-icon" aria-hidden="true">🧳</span>
         <div class="brand-text">
           <h1>拾光收纳箱</h1>
@@ -26,8 +45,10 @@
           <span class="dot"></span>
           <span id="placed-count">0 / 4</span>
         </div>
-        <button id="btn-chapters" class="icon-btn" title="章节手册" aria-label="章节手册">📖</button>
-        <button id="btn-sound" class="icon-btn" title="音效开关" aria-label="音效开关">🔊</button>
+        <button id="btn-daily" class="icon-btn" title="每日一箱" aria-label="每日一箱">📅</button>
+        <button id="btn-chapters" class="icon-btn" title="拾光手册（章节 / 明信片 / 图鉴）" aria-label="拾光手册">📖</button>
+        <button id="btn-bgm" class="icon-btn" title="八音盒与场景白噪音开关" aria-label="背景音乐开关">🎵</button>
+        <button id="btn-sound" class="icon-btn" title="交互音效开关" aria-label="音效开关">🔊</button>
       </div>
     </header>
 
@@ -62,6 +83,10 @@
           <span class="btn-ico">↺</span>
           <span class="btn-lbl">重置</span>
         </button>
+        <button id="btn-new-random" class="dock-btn dock-random hidden" title="随机换一箱新物件">
+          <span class="btn-ico">🎲</span>
+          <span class="btn-lbl">换一箱</span>
+        </button>
       </div>
     </main>
 
@@ -89,11 +114,15 @@
         <span>🍙</span><span>🍵</span><span>📓</span><span>🐱</span><span>🌿</span><span>🧁</span><span>⛺</span><span>🏖️</span>
       </div>
       <button id="btn-start" class="primary-btn">打开第一只箱子</button>
-      <button id="btn-open-chapters-from-title" class="ghost-btn">浏览章节手册</button>
+      <div class="title-sub-actions">
+        <button id="btn-daily-from-title" class="secondary-btn">📅 今日一箱</button>
+        <button id="btn-random-from-title" class="secondary-btn">🎲 随心禅模式</button>
+      </div>
+      <button id="btn-open-chapters-from-title" class="ghost-btn">📖 拾光手册 · 明信片与图鉴</button>
     </div>
   </div>
 
-  <!-- 过关剧情明信片 -->
+  <!-- 过关 / 回看剧情明信片 -->
   <div id="win-overlay" class="overlay" aria-hidden="true">
     <div class="postcard">
       <div class="postcard-left">
@@ -117,15 +146,37 @@
     </div>
   </div>
 
-  <!-- 章节手册弹窗 -->
+  <!-- 拾光手册弹窗（章节目录 / 时光明信片册 / 拾光小物图鉴） -->
   <div id="chapters-overlay" class="overlay" aria-hidden="true">
     <div class="paper-card chapters-card">
       <div class="chapters-head">
-        <h3>章节手册</h3>
+        <h3 id="handbook-title">拾光手册</h3>
         <button id="btn-close-chapters" class="icon-btn small" aria-label="关闭">✕</button>
       </div>
+
+      <div class="handbook-tabs" role="tablist" aria-label="拾光手册分类">
+        <button class="handbook-tab active" data-tab="chapters" role="tab" aria-selected="true">🗂️ 章节目录</button>
+        <button class="handbook-tab" data-tab="postcards" role="tab" aria-selected="false">💌 时光明信片</button>
+        <button class="handbook-tab" data-tab="compendium" role="tab" aria-selected="false">✨ 小物图鉴</button>
+      </div>
+
       <p class="chapters-sub" id="chapters-progress">已收集 0 / 16 枚完成印章</p>
-      <div class="chapters-grid" id="chapters-grid"></div>
+
+      <!-- Tab 1: 章节与每日挑战 -->
+      <div id="tab-panel-chapters" class="handbook-panel">
+        <div class="special-modes-row" id="special-modes-row"></div>
+        <div class="chapters-grid" id="chapters-grid"></div>
+      </div>
+
+      <!-- Tab 2: 时光明信片回看册 -->
+      <div id="tab-panel-postcards" class="handbook-panel hidden">
+        <div class="postcards-grid" id="postcards-grid"></div>
+      </div>
+
+      <!-- Tab 3: 拾光小物图鉴 -->
+      <div id="tab-panel-compendium" class="handbook-panel hidden">
+        <div class="compendium-grid" id="compendium-grid"></div>
+      </div>
     </div>
   </div>
 
