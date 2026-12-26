@@ -1073,32 +1073,4 @@ export const LEVELS = [
   },
 ];
 
-// 辅助工具：将局部坐标按 90° 顺时针旋转 rot 次并归一化到 (0,0) 起
-export function rotateCells(cells, rot) {
-  const r = ((rot % 4) + 4) % 4;
-  let transformed = cells.map(([x, y]) => {
-    let nx = x, ny = y;
-    for (let i = 0; i < r; i++) {
-      const tx = -ny;
-      const ty = nx;
-      nx = tx;
-      ny = ty;
-    }
-    return [nx, ny];
-  });
-  let minX = Infinity, minY = Infinity;
-  for (const [x, y] of transformed) {
-    if (x < minX) minX = x;
-    if (y < minY) minY = y;
-  }
-  return transformed.map(([x, y]) => [x - minX, y - minY]);
-}
-
-export function getShapeSize(cells) {
-  let maxX = 0, maxY = 0;
-  for (const [x, y] of cells) {
-    if (x > maxX) maxX = x;
-    if (y > maxY) maxY = y;
-  }
-  return { w: maxX + 1, h: maxY + 1 };
-}
+export { rotateCells, getShapeSize } from "./geometry.js";

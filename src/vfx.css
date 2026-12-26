@@ -103,7 +103,8 @@
 .chapter-item {
   --cozy-spring: cubic-bezier(0.22, 1, 0.36, 1.28);
   transition: transform 220ms var(--cozy-spring), box-shadow 180ms ease,
-    background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+    background-color 160ms ease, color 160ms ease, border-color 160ms ease,
+    opacity 150ms ease;
 }
 
 @media (hover: hover) {

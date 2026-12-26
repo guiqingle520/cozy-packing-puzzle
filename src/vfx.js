@@ -1,3 +1,5 @@
+import { roundRectPath } from "./art.js";
+
 const TAU = Math.PI * 2;
 const PAPER = "#fffaf0";
 const CREAM = "#fff4cc";
@@ -85,21 +87,6 @@ function centroid(cells) {
 
 function cellCenter([x, y], board, size) {
   return [board.x + (x + 0.5) * size, board.y + (y + 0.5) * size];
-}
-
-function roundRect(ctx, x, y, w, h, radius) {
-  const r = Math.min(radius, w / 2, h / 2);
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
 }
 
 const spring = () => ({ value: 0, velocity: 0 });
@@ -553,7 +540,7 @@ export class CozyVfx {
         if (!hasBoard(board, size)) continue;
         const [x, y] = cellCenter(ripple.cell, board, size);
         const side = size * (0.65 + (1 - (1 - p) ** 2) * 0.47);
-        roundRect(ctx, x - side / 2, y - side / 2, side, side, size * 0.16);
+        roundRectPath(ctx, x - side / 2, y - side / 2, side, side, size * 0.16);
       } else {
         const r = ripple.radius * (0.23 + p * 0.77);
         ctx.beginPath();
@@ -599,7 +586,7 @@ export class CozyVfx {
         for (const cell of link.cells) {
           const [x, y] = cellCenter(cell, board, size);
           const r = size * (0.39 + phase * 0.13);
-          roundRect(ctx, x - r, y - r, r * 2, r * 2, size * 0.16);
+          roundRectPath(ctx, x - r, y - r, r * 2, r * 2, size * 0.16);
           ctx.stroke();
         }
         if (warn) {
@@ -665,7 +652,7 @@ export class CozyVfx {
     gradient.addColorStop(0.51, "rgba(255, 249, 220, 0.66)");
     gradient.addColorStop(1, "rgba(255, 244, 204, 0)");
     ctx.fillStyle = gradient;
-    roundRect(ctx, x + 1, y + 1, w - 2, h - 2, 22);
+    roundRectPath(ctx, x + 1, y + 1, w - 2, h - 2, 22);
     ctx.fill();
     ctx.restore();
   }

@@ -224,12 +224,17 @@ class CozyAudio {
       breeze: { type: "bandpass", freq: 560, q: 0.6, gain: 0.11, lfoFreq: 0.15, lfoDepth: 90 },
     };
     const p = presets[scene] || presets.breeze;
-    this.ambientFilter.type = p.type;
+    // 切换滤波器类型时先快速压低增益再平滑拉起，避免产生咔哒声
+    if (this.ambientFilter.type !== p.type) {
+      this.ambientGain.gain.cancelScheduledValues(now);
+      this.ambientGain.gain.setTargetAtTime(0.0001, now, 0.03);
+      this.ambientFilter.type = p.type;
+    }
     this.ambientFilter.frequency.setTargetAtTime(p.freq, now, 0.45);
     this.ambientFilter.Q.setTargetAtTime(p.q, now, 0.45);
     this.ambientLfo.frequency.setTargetAtTime(p.lfoFreq, now, 0.45);
     this.ambientLfoGain.gain.setTargetAtTime(p.lfoDepth, now, 0.45);
-    this.ambientGain.gain.setTargetAtTime(this.bgmEnabled ? p.gain : 0.0001, now, 0.5);
+    this.ambientGain.gain.setTargetAtTime(this.bgmEnabled ? p.gain : 0.0001, now + 0.05, 0.5);
   }
 
   startBgm() {
@@ -254,12 +259,17 @@ class CozyAudio {
     }
   }
 
+  /**
+   * 停止八音盒旋律调度并柔和淡出背景音总线。
+   */
   stopBgm() {
     this._stopBgmLoopOnly();
     if (this.ctx && this.bgmMaster) {
       const now = this.ctx.currentTime;
+      this.bgmMaster.gain.cancelScheduledValues(now);
       this.bgmMaster.gain.setTargetAtTime(0.0001, now, 0.25);
       if (this.ambientGain) {
+        this.ambientGain.gain.cancelScheduledValues(now);
         this.ambientGain.gain.setTargetAtTime(0.0001, now, 0.25);
       }
     }

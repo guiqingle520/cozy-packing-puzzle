@@ -8,12 +8,14 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
 
+    private OnBackPressedCallback backCallback;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
 
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+        backCallback = new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
                 WebView webView = getBridge() != null ? getBridge().getWebView() : null;
@@ -21,19 +23,29 @@ public class MainActivity extends BridgeActivity {
                     webView.evaluateJavascript(
                         "(function(){ try { return (window.__cozyHandleBack && window.__cozyHandleBack()) ? 'handled' : 'exit'; } catch(e) { return 'exit'; } })()",
                         result -> {
+                            if (isFinishing() || isDestroyed()) {
+                                return;
+                            }
                             if (result == null || !result.contains("handled")) {
                                 setEnabled(false);
                                 getOnBackPressedDispatcher().onBackPressed();
-                                setEnabled(true);
                             }
                         }
                     );
                 } else {
                     setEnabled(false);
                     getOnBackPressedDispatcher().onBackPressed();
-                    setEnabled(true);
                 }
             }
-        });
+        };
+        getOnBackPressedDispatcher().addCallback(this, backCallback);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (backCallback != null) {
+            backCallback.setEnabled(true);
+        }
     }
 }
