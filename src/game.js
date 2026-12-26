@@ -1,4 +1,10 @@
-import { LEVELS, rotateCells, getShapeSize } from "./levels.js";
+import { LEVELS } from "./levels.js";
+import {
+  areCellsAdjacent,
+  areShapesEquivalent,
+  getShapeSize,
+  rotateCells,
+} from "./geometry.js";
 import {
   getPaperPattern,
   roundRectPath,
@@ -13,6 +19,13 @@ import { generateCozyLevel, getTodayDateKey } from "./daily.js";
 import { vfx } from "./vfx.js";
 
 const STORAGE_KEY = "cozy_pack_progress_v1";
+const DOUBLE_CLICK_MS = 340;
+const MAX_UNDO_STEPS = 40;
+const TOUCH_LIFT_MIN_PX = 46;
+const TOUCH_LIFT_MAX_PX = 76;
+const THUMBNAIL_CSS_SIZE = 48;
+
+const thumbnailCache = new Map();
 
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
@@ -345,7 +358,11 @@ function pushUndo() {
       rot: p.rot,
     }))
   );
-  if (undoStack.length > 40) undoStack.shift();
+  if (undoStack.length > MAX_UNDO_STEPS) undoStack.shift();
+}
+
+function getCompletedStoryCount() {
+  return LEVELS.filter((lvl) => Boolean(progress.completed[lvl.id])).length;
 }
 
 function updateHud({ silentRules = false } = {}) {
@@ -361,15 +378,6 @@ function updateHud({ silentRules = false } = {}) {
 }
 
 // 规则判定
-function areCellsAdjacent(cellsA, cellsB) {
-  for (const [ax, ay] of cellsA) {
-    for (const [bx, by] of cellsB) {
-      if (Math.abs(ax - bx) + Math.abs(ay - by) === 1) return true;
-    }
-  }
-  return false;
-}
-
 function getPieceWorldCells(piece) {
   if (!piece || !piece.placed) return null;
   return rotateCells(piece.cells, piece.rot).map(([cx, cy]) => [piece.gridX + cx, piece.gridY + cy]);
@@ -623,12 +631,20 @@ function checkWin() {
 
   winTimers.push(
     setTimeout(() => {
+      if (!levelWon) return;
       audio.playWin();
     }, 360)
   );
 
   winTimers.push(
     setTimeout(() => {
+      if (
+        !levelWon ||
+        elTitleOverlay.classList.contains("visible") ||
+        elChaptersOverlay.classList.contains("visible")
+      ) {
+        return;
+      }
       let primaryText = "下一段时光 →";
       let stampText = "收纳完成";
       if (level.isGenerated && level.genMode === "daily") {
@@ -780,7 +796,7 @@ function showHint() {
       !p.placed ||
       p.gridX !== p.solution.x ||
       p.gridY !== p.solution.y ||
-      p.rot % 4 !== p.solution.rot % 4
+      !areShapesEquivalent(p.cells, p.rot, p.solution.rot)
   );
   if (!target) target = pieces[0];
   const sol = target.solution;
@@ -804,7 +820,7 @@ function showHint() {
 // 指针与触屏交互
 canvas.addEventListener("pointerdown", (e) => {
   if (e.button === 2) return;
-  if (levelWon) return;
+  if (levelWon || drag) return;
   const pt = getCanvasPoint(e);
   const hit = hitTestPiece(pt.x, pt.y);
   if (!hit) {
@@ -850,7 +866,9 @@ canvas.addEventListener("pointerdown", (e) => {
     pointerId: e.pointerId,
     isTouch,
     touchLift: 0,
-    maxTouchLift: isTouch ? Math.min(76, Math.max(46, layout.cellSize * 1.15)) : 0,
+    maxTouchLift: isTouch
+      ? Math.min(TOUCH_LIFT_MAX_PX, Math.max(TOUCH_LIFT_MIN_PX, layout.cellSize * 1.15))
+      : 0,
     startX: pt.x,
     startY: pt.y,
     pointerX: pt.x,
@@ -877,6 +895,7 @@ canvas.addEventListener("pointerdown", (e) => {
 canvas.addEventListener("pointermove", (e) => {
   const pt = getCanvasPoint(e);
   if (drag) {
+    if (e.pointerId !== drag.pointerId) return;
     const now = performance.now();
     const dt = Math.max(0.004, (now - drag.lastMoveTs) / 1000);
     drag.lastMoveTs = now;
@@ -924,8 +943,9 @@ canvas.addEventListener("pointermove", (e) => {
   canvas.style.cursor = hit ? "grab" : "default";
 });
 
-function finishDrag() {
+function finishDrag(e) {
   if (!drag) return;
+  if (e && e.pointerId !== undefined && e.pointerId !== drag.pointerId) return;
   const p = pieces.find((item) => item.id === drag.pieceId);
   const wasMoved = drag.moved;
   const eff = getEffectiveDragPointer(drag);
@@ -944,7 +964,7 @@ function finishDrag() {
   if (!wasMoved) {
     vfx.onDragEnd(p.id);
     const now = performance.now();
-    if (lastClick.id === p.id && now - lastClick.time < 340) {
+    if (lastClick.id === p.id && now - lastClick.time < DOUBLE_CLICK_MS) {
       rotatePiece(p.id);
       lastClick = { id: null, time: 0 };
     } else {
@@ -1006,7 +1026,8 @@ function finishDrag() {
     p.placed = origPlaced;
     p.gridX = origX;
     p.gridY = origY;
-    p.rot = origRot;
+    // 仅已放置于棋盘的物件回滚朝向（防止重叠），托盘物件保留玩家拖拽期间的旋转
+    if (origPlaced) p.rot = origRot;
     p.invalidTimer = 0.25;
     audio.playInvalid();
     haptics.invalid();
@@ -1057,8 +1078,9 @@ function handleNavigateBack() {
     elWinOverlay.setAttribute("aria-hidden", "true");
     return true;
   }
-  // 4. 若在游戏画面中，退回开屏封面（自动刷新封面按钮进度）
+  // 4. 若在游戏画面中，退回开屏封面（清理未触发过关定时器并刷新封面按钮进度）
   if (!elTitleOverlay.classList.contains("visible")) {
+    clearWinTimers();
     refreshTitleScreenButton();
     syncDailyBadges();
     elTitleOverlay.classList.add("visible");
@@ -1128,8 +1150,8 @@ function switchHandbookTab(tabName) {
 }
 
 function renderChaptersTab() {
-  const doneCount = Object.keys(progress.completed).length;
-  const noHintCount = Object.values(progress.stats).filter((s) => s && s.noHint).length;
+  const doneCount = getCompletedStoryCount();
+  const noHintCount = LEVELS.filter((lvl) => progress.stats[lvl.id]?.noHint).length;
   const streak = computeDailyStreak(progress.daily);
   const streakText = streak > 0 ? ` · ✿ 每日打卡连续 ${streak} 天` : "";
   elChaptersProgress.textContent = `已收集 ${doneCount} / ${LEVELS.length} 枚章节印章 · ⭐ 零提示 ${noHintCount} 枚${streakText}`;
@@ -1216,7 +1238,7 @@ function renderChaptersTab() {
 }
 
 function renderPostcardsTab() {
-  const doneCount = Object.keys(progress.completed).length;
+  const doneCount = getCompletedStoryCount();
   elChaptersProgress.textContent = `已珍藏 ${doneCount} / ${LEVELS.length} 张四季时光明信片（点击已解锁卡片可随时重温故事）`;
   elPostcardsGrid.innerHTML = "";
 
@@ -1294,9 +1316,21 @@ function renderCompendiumTab() {
       thumbWrap.className = "compendium-thumb";
 
       if (isUnlocked) {
-        const miniCanvas = document.createElement("canvas");
-        renderPieceThumbnail(miniCanvas, p, 48);
-        thumbWrap.appendChild(miniCanvas);
+        const cacheKey = `${lvl.id}:${p.id}`;
+        let dataUrl = thumbnailCache.get(cacheKey);
+        if (!dataUrl) {
+          const miniCanvas = document.createElement("canvas");
+          renderPieceThumbnail(miniCanvas, p, THUMBNAIL_CSS_SIZE);
+          dataUrl = miniCanvas.toDataURL("image/png");
+          thumbnailCache.set(cacheKey, dataUrl);
+        }
+        const img = document.createElement("img");
+        img.src = dataUrl;
+        img.alt = p.name;
+        img.width = THUMBNAIL_CSS_SIZE;
+        img.height = THUMBNAIL_CSS_SIZE;
+        img.decoding = "async";
+        thumbWrap.appendChild(img);
       } else {
         thumbWrap.textContent = "？";
       }
@@ -1354,6 +1388,7 @@ function refreshTitleScreenButton() {
 
 // 按钮事件绑定
 elBrandHome.addEventListener("click", () => {
+  clearWinTimers();
   audio.ensure();
   audio.playPickup();
   refreshTitleScreenButton();
@@ -1401,6 +1436,7 @@ btnOpenChaptersTitle.addEventListener("click", () => {
 });
 
 btnChapters.addEventListener("click", () => {
+  clearWinTimers();
   audio.ensure();
   openChapters(activeHandbookTab);
 });
@@ -1681,8 +1717,10 @@ function render(ts) {
       ctx.save();
       ctx.font = '700 11.5px "Noto Sans SC", sans-serif';
       const tw = ctx.measureText(tagText).width + 18;
-      const tx = Math.max(layout.trayRect.x + 110, layout.trayRect.x + layout.trayRect.w - tw - 12);
-      const ty = layout.trayRect.y - 12;
+      const maxTx = Math.max(8, viewW - tw - 8);
+      const preferredTx = layout.trayRect.x + layout.trayRect.w - tw - 12;
+      const tx = Math.min(maxTx, Math.max(layout.trayRect.x + 8, preferredTx));
+      const ty = Math.max(6, layout.trayRect.y - 12);
       ctx.fillStyle = "rgba(255, 250, 240, 0.96)";
       roundRectPath(ctx, tx, ty, tw, 22, 11);
       ctx.fill();

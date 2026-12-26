@@ -3,6 +3,12 @@ const INK = "#4a3b32";
 
 let paperPatternCanvas = null;
 
+/**
+ * 创建或复用离屏水彩纸纹平铺图案。
+ *
+ * @param {CanvasRenderingContext2D} ctx 目标 2D 绘图上下文
+ * @returns {CanvasPattern|null} 可复用的纸纹图案
+ */
 export function getPaperPattern(ctx) {
   if (!paperPatternCanvas) {
     paperPatternCanvas = document.createElement("canvas");
@@ -37,6 +43,16 @@ export function getPaperPattern(ctx) {
   return ctx.createPattern(paperPatternCanvas, "repeat");
 }
 
+/**
+ * 绘制圆角矩形路径（自动钳制圆角半径不超过短边一半）。
+ *
+ * @param {CanvasRenderingContext2D} ctx 目标 2D 绘图上下文
+ * @param {number} x 左上角 X 坐标
+ * @param {number} y 左上角 Y 坐标
+ * @param {number} w 宽度
+ * @param {number} h 高度
+ * @param {number} r 圆角半径
+ */
 export function roundRectPath(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w / 2, h / 2);
   ctx.beginPath();
@@ -249,73 +265,79 @@ function drawBlockedDecor(ctx, kind, cx, cy, s, time, pulse = 0) {
     ctx.fill();
     ctx.stroke();
   } else if (kind === "cat_head") {
-    const breathe = Math.sin(time * 2.2) * 1.6;
-    const bodyX = cx + 6;
-    const bodyY = cy + 10 - breathe * 0.5;
-    const bodyW = s * 2 - 12;
-    const bodyH = s - 20 + breathe;
+    const breathe = Math.sin(time * 2.2) * (s * 0.025);
+    const padX = s * 0.095;
+    const padY = s * 0.16;
+    const bodyX = cx + padX;
+    const bodyY = cy + padY - breathe * 0.5;
+    const bodyW = s * 2 - padX * 2;
+    const bodyH = s - padY * 2 + breathe;
     ctx.fillStyle = "#f2b472";
     roundRectPath(ctx, bodyX, bodyY, bodyW, bodyH, bodyH * 0.48);
     ctx.fill();
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = Math.max(1.6, s * 0.038);
     ctx.stroke();
     ctx.fillStyle = "#de924c";
     for (let i = 0; i < 3; i++) {
-      roundRectPath(ctx, cx + s * (0.95 + i * 0.22), bodyY + 2, s * 0.1, bodyH * 0.36, 4);
+      roundRectPath(ctx, cx + s * (0.95 + i * 0.22), bodyY + s * 0.03, s * 0.1, bodyH * 0.36, s * 0.06);
       ctx.fill();
     }
+    // 全部耳朵、五官、腮红与尾巴坐标按 cellSize 等比例缩放，防止小屏错位
     const earX = cx + s * 0.34;
-    const earY = bodyY + 4;
+    const earY = bodyY + s * 0.06;
     ctx.fillStyle = "#f2b472";
     ctx.beginPath();
-    ctx.moveTo(earX - 6, earY + 8);
-    ctx.lineTo(earX - 2, earY - 8);
-    ctx.lineTo(earX + 10, earY + 3);
+    ctx.moveTo(earX - s * 0.1, earY + s * 0.12);
+    ctx.lineTo(earX - s * 0.03, earY - s * 0.13);
+    ctx.lineTo(earX + s * 0.15, earY + s * 0.05);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(earX + 18, earY + 3);
-    ctx.lineTo(earX + 26, earY - 9);
-    ctx.lineTo(earX + 32, earY + 8);
+    ctx.moveTo(earX + s * 0.26, earY + s * 0.05);
+    ctx.lineTo(earX + s * 0.39, earY - s * 0.14);
+    ctx.lineTo(earX + s * 0.48, earY + s * 0.12);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = Math.max(1.4, s * 0.032);
+    const eyeR = s * 0.07;
+    const eyeY = my + s * 0.02;
     ctx.beginPath();
-    ctx.arc(cx + s * 0.36, my + 1, 4.5, pulse > 0 ? Math.PI + 0.2 : 0.2, pulse > 0 ? -0.2 : Math.PI - 0.2);
+    ctx.arc(cx + s * 0.36, eyeY, eyeR, pulse > 0 ? Math.PI + 0.2 : 0.2, pulse > 0 ? -0.2 : Math.PI - 0.2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(cx + s * 0.56, my + 1, 4.5, pulse > 0 ? Math.PI + 0.2 : 0.2, pulse > 0 ? -0.2 : Math.PI - 0.2);
+    ctx.arc(cx + s * 0.56, eyeY, eyeR, pulse > 0 ? Math.PI + 0.2 : 0.2, pulse > 0 ? -0.2 : Math.PI - 0.2);
     ctx.stroke();
     ctx.fillStyle = pulse > 0 ? "rgba(235, 110, 105, 0.72)" : "rgba(235, 130, 120, 0.45)";
+    const blushR = s * 0.062 + pulse * s * 0.024;
     ctx.beginPath();
-    ctx.arc(cx + s * 0.3, my + 7, 4 + pulse * 1.5, 0, Math.PI * 2);
-    ctx.arc(cx + s * 0.62, my + 7, 4 + pulse * 1.5, 0, Math.PI * 2);
+    ctx.arc(cx + s * 0.3, my + s * 0.11, blushR, 0, Math.PI * 2);
+    ctx.arc(cx + s * 0.62, my + s * 0.11, blushR, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "#f2b472";
-    ctx.lineWidth = 8;
+    ctx.lineWidth = Math.max(4.5, s * 0.125);
     ctx.lineCap = "round";
     ctx.beginPath();
-    ctx.moveTo(bodyX + bodyW - 10, my + 6);
+    ctx.moveTo(bodyX + bodyW - s * 0.15, my + s * 0.09);
     ctx.quadraticCurveTo(
-      bodyX + bodyW + 2 + bounce,
-      my - 10,
-      bodyX + bodyW - 16,
-      my - 12 - bounce * 0.6
+      bodyX + bodyW + s * 0.03 + bounce,
+      my - s * 0.16,
+      bodyX + bodyW - s * 0.24,
+      my - s * 0.19 - bounce * 0.6
     );
     ctx.stroke();
     const zOff = (time * 12) % 18;
     if (pulse > 0.1) {
       ctx.fillStyle = "#e06d70";
-      ctx.font = '700 14px "Nunito", sans-serif';
-      ctx.fillText("♥", cx + s * 0.72, cy + 4 - (1 - pulse) * 14);
+      ctx.font = `700 ${Math.round(Math.max(10, s * 0.22))}px "Nunito", sans-serif`;
+      ctx.fillText("♥", cx + s * 0.72, cy + s * 0.06 - (1 - pulse) * s * 0.22);
     } else {
       ctx.fillStyle = "rgba(74,59,50,0.55)";
-      ctx.font = '700 10px "Nunito", sans-serif';
-      ctx.fillText("z", cx + s * 0.72, cy + 12 - zOff * 0.4);
+      ctx.font = `700 ${Math.round(Math.max(8, s * 0.16))}px "Nunito", sans-serif`;
+      ctx.fillText("z", cx + s * 0.72, cy + s * 0.18 - zOff * (s / 64) * 0.4);
     }
   } else if (kind === "buckle") {
     ctx.fillStyle = "#e6c373";
@@ -390,9 +412,6 @@ export function drawPiece(ctx, piece, cells, originX, originY, cellSize, opts = 
   ctx.translate(centerX + offsetX, centerY + offsetY);
   if (angleRad) ctx.rotate(angleRad);
   ctx.scale(scale * scaleX, scale * scaleY);
-  if (invalid) {
-    ctx.translate(Math.sin(time * 42) * 3, 0);
-  }
   ctx.translate(-centerX, -centerY);
 
   // 落格/旋转柔光圈
@@ -1633,6 +1652,13 @@ function drawPieceDoodle(ctx, piece, cells, originX, originY, s) {
 }
 
 // 为「拾光小物图鉴」在迷你 Canvas 上居中绘制任意物件缩略图
+/**
+ * 在迷你 Canvas 上居中绘制任意物件缩略图，供「拾光小物图鉴」使用。
+ *
+ * @param {HTMLCanvasElement} canvas 目标画布
+ * @param {object} piece 物件配置对象
+ * @param {number} [cssSize=56] 逻辑像素尺寸
+ */
 export function renderPieceThumbnail(canvas, piece, cssSize = 56) {
   if (!canvas || !piece) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);

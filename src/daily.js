@@ -1,5 +1,14 @@
 // 「每日一箱」与「无尽随机收纳箱」100% 有解程序化关卡生成器
-import { rotateCells } from "./levels.js";
+import { areCellsAdjacent, areShapesEquivalent, rotateCells } from "./geometry.js";
+
+const DECOR_LABELS = {
+  bow: "蝴蝶结丝带",
+  plant: "多肉小盆栽",
+  lamp: "暖黄小台灯",
+  buckle: "黄铜卡扣",
+  strap: "背包圆角",
+};
+const MAX_GENERATED_PIECE_CELLS = 5;
 
 // Mulberry32 确定性随机数生成器
 function createRng(seedNum) {
@@ -226,7 +235,7 @@ const DAILY_THEMES = [
     title: "海风假日皮箱",
     emoji: "🏖️",
     weather: "cozy_day",
-    ambient: "night",
+    ambient: "breeze",
     theme: {
       boxBg: "#e2d4be",
       boxBorder: "#967a5c",
@@ -282,15 +291,6 @@ const DAILY_THEMES = [
     ],
   },
 ];
-
-function areCellGroupsAdjacent(cellsA, cellsB) {
-  for (const [ax, ay] of cellsA) {
-    for (const [bx, by] of cellsB) {
-      if (Math.abs(ax - bx) + Math.abs(ay - by) === 1) return true;
-    }
-  }
-  return false;
-}
 
 // 逆运算：求出局部形状 cells，使得 rotateCells(localCells, 0) 为原位，而打乱旋转后能还原
 function normalizeBlock(worldCells) {
@@ -364,26 +364,36 @@ function partitionGrid(cols, rows, blocked, rng) {
     groups.push(cells);
   }
 
-  // 消除孤立 1 格块：并入相邻最小分块（上限放宽到 5 格）
+  // 消除孤立 1 格块：优先并入合并后不超过 5 格的相邻最小分块
   for (let gid = 0; gid < groups.length; gid++) {
     if (groups[gid].length !== 1) continue;
     const [cx, cy] = groups[gid][0];
     let bestNeighbor = -1;
     let bestLen = Infinity;
+    let fallbackNeighbor = -1;
+    let fallbackLen = Infinity;
     for (const [dx, dy] of dirs) {
       const nx = cx + dx;
       const ny = cy + dy;
       if (nx >= 0 && ny >= 0 && nx < cols && ny < rows) {
         const ng = owner[ny][nx];
-        if (ng >= 0 && ng !== gid && groups[ng].length > 0 && groups[ng].length < bestLen) {
-          bestLen = groups[ng].length;
-          bestNeighbor = ng;
+        if (ng >= 0 && ng !== gid && groups[ng].length > 0) {
+          const nLen = groups[ng].length;
+          if (nLen < MAX_GENERATED_PIECE_CELLS && nLen < bestLen) {
+            bestLen = nLen;
+            bestNeighbor = ng;
+          }
+          if (nLen < fallbackLen) {
+            fallbackLen = nLen;
+            fallbackNeighbor = ng;
+          }
         }
       }
     }
-    if (bestNeighbor >= 0) {
-      groups[bestNeighbor].push([cx, cy]);
-      owner[cy][cx] = bestNeighbor;
+    const chosen = bestNeighbor >= 0 ? bestNeighbor : fallbackNeighbor;
+    if (chosen >= 0) {
+      groups[chosen].push([cx, cy]);
+      owner[cy][cx] = chosen;
       groups[gid] = [];
     }
   }
@@ -428,24 +438,38 @@ export function generateCozyLevel({ mode = "daily", dateKey = getTodayDateKey(),
     ];
     const c1 = corners[Math.floor(rng() * corners.length)];
     const kind1 = tmpl.decorPool[Math.floor(rng() * tmpl.decorPool.length)];
-    blocked.push({ x: c1[0], y: c1[1], kind: kind1, label: "固定装饰" });
+    blocked.push({ x: c1[0], y: c1[1], kind: kind1, label: DECOR_LABELS[kind1] || "固定装饰" });
     if (cols * rows >= 24 && rng() > 0.4) {
       const opp = [cols - 1 - c1[0], rows - 1 - c1[1]];
       const kind2 = tmpl.decorPool[Math.floor(rng() * tmpl.decorPool.length)];
-      blocked.push({ x: opp[0], y: opp[1], kind: kind2, label: "固定装饰" });
+      blocked.push({ x: opp[0], y: opp[1], kind: kind2, label: DECOR_LABELS[kind2] || "固定装饰" });
     }
   }
 
   let rawGroups = partitionGrid(cols, rows, blocked, rng);
-  // 限制物件数不超过主题物件池上限（若超出则合并相邻小块）
+  // 限制物件数不超过主题物件池上限（合并时优先选合并后不超过 5 格的相邻最小块）
   while (rawGroups.length > tmpl.items.length) {
     rawGroups.sort((a, b) => a.length - b.length);
     const small = rawGroups.shift();
-    const targetIdx = rawGroups.findIndex((g) => areCellGroupsAdjacent(small, g));
-    if (targetIdx >= 0) {
-      rawGroups[targetIdx].push(...small);
+    const candidates = rawGroups
+      .map((g, i) => ({ i, size: g.length + small.length, adj: areCellsAdjacent(small, g) }))
+      .filter((c) => c.adj)
+      .sort((a, b) => a.size - b.size);
+    const target = candidates.find((c) => c.size <= MAX_GENERATED_PIECE_CELLS) || candidates[0];
+    if (target) {
+      rawGroups[target.i].push(...small);
     } else {
       rawGroups.push(small);
+      break;
+    }
+  }
+
+  // 若仍存在因连续合并超过 5 格的超大块，将其按相邻小块尽量拆分或重切分（保底不死循环）
+  for (let attempt = 0; attempt < 12; attempt++) {
+    if (rawGroups.every((g) => g.length <= MAX_GENERATED_PIECE_CELLS)) break;
+    const retryGroups = partitionGrid(cols, rows, blocked, rng);
+    if (retryGroups.length <= tmpl.items.length && retryGroups.every((g) => g.length <= MAX_GENERATED_PIECE_CELLS)) {
+      rawGroups = retryGroups;
       break;
     }
   }
@@ -463,8 +487,11 @@ export function generateCozyLevel({ mode = "daily", dateKey = getTodayDateKey(),
   rawGroups.forEach((wCells, idx) => {
     const meta = pool[idx % pool.length];
     const norm = normalizeBlock(wCells);
-    // 随机打乱初始角度（保证与解的角度不同以增加旋转乐趣，对称方块除外）
-    const initRot = (1 + Math.floor(rng() * 3)) % 4;
+    // 仅从与解朝向不同形的角度中抽取初始旋转（完全对称形状保持 0°）
+    const distinctRots = [1, 2, 3].filter((rot) => !areShapesEquivalent(norm.cells, rot, 0));
+    const initRot = distinctRots.length > 0
+      ? distinctRots[Math.floor(rng() * distinctRots.length)]
+      : 0;
     const pieceId = `${meta.id}_${idx + 1}`;
     worldMap.set(pieceId, wCells);
 
@@ -485,7 +512,7 @@ export function generateCozyLevel({ mode = "daily", dateKey = getTodayDateKey(),
   const rules = [];
   if (tmpl.hasCat) {
     const catCells = blocked.map((b) => [b.x, b.y]);
-    const adjToCat = pieces.filter((p) => areCellGroupsAdjacent(worldMap.get(p.id), catCells));
+    const adjToCat = pieces.filter((p) => areCellsAdjacent(worldMap.get(p.id), catCells));
     if (adjToCat.length > 0) {
       const pick = adjToCat[Math.floor(rng() * adjToCat.length)];
       rules.push({
@@ -501,7 +528,7 @@ export function generateCozyLevel({ mode = "daily", dateKey = getTodayDateKey(),
   const apartPairs = [];
   for (let i = 0; i < pieces.length; i++) {
     for (let j = i + 1; j < pieces.length; j++) {
-      const adj = areCellGroupsAdjacent(worldMap.get(pieces[i].id), worldMap.get(pieces[j].id));
+      const adj = areCellsAdjacent(worldMap.get(pieces[i].id), worldMap.get(pieces[j].id));
       if (adj) nearPairs.push([pieces[i], pieces[j]]);
       else apartPairs.push([pieces[i], pieces[j]]);
     }
@@ -526,12 +553,24 @@ export function generateCozyLevel({ mode = "daily", dateKey = getTodayDateKey(),
     });
   }
 
-  // 校验标准解完整性（确保 rotateCells(p.cells, p.solution.rot) 与原位严格吻合）
+  // 校验标准解完整性：无越界、无障碍冲突、无重叠、无空洞且满足全部软规则
+  const blockedSet = new Set(blocked.map((b) => `${b.x},${b.y}`));
+  const occupied = new Set();
   for (const p of pieces) {
-    const check = rotateCells(p.cells, p.solution.rot);
-    if (check.length !== p.cells.length) {
-      p.solution.rot = 0;
+    const solCells = rotateCells(p.cells, p.solution.rot);
+    for (const [cx, cy] of solCells) {
+      const wx = p.solution.x + cx;
+      const wy = p.solution.y + cy;
+      const key = `${wx},${wy}`;
+      if (wx < 0 || wy < 0 || wx >= cols || wy >= rows || blockedSet.has(key) || occupied.has(key)) {
+        throw new Error(`Invalid generated solution for ${p.id} at ${key}`);
+      }
+      occupied.add(key);
     }
+  }
+  const expectedCount = cols * rows - blockedSet.size;
+  if (occupied.size !== expectedCount) {
+    throw new Error(`Generated board has gaps: ${occupied.size}/${expectedCount}`);
   }
 
   const isDaily = mode === "daily";
