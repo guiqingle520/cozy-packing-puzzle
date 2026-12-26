@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>拾光收纳箱 · UI 原型总览</title>
+  <style>
+    :root { color-scheme: light; color: #513525; background: #fff1d2; font: 16px/1.55 system-ui, "Microsoft YaHei UI", sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(circle, #ba783626 1px, transparent 1.5px) 0 0 / 20px 20px; }
+    main { width: min(1220px, calc(100% - 32px)); margin-inline: auto; padding: 26px 0 48px; }
+    h1, h2, p { margin: 0; }
+    h1 { font-size: clamp(32px, 5.5vw, 65px); letter-spacing: -.02em; line-height: 1.1; color: #45633b; }
+    h2 { font-size: clamp(22px, 3vw, 31px); margin-bottom: 12px; }
+    header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 15px; padding: 20px 0; }
+    header p { margin-top: 9px; color: #70513e; }
+    a { color: inherit; }
+    a:focus-visible { outline: 2px solid #45633b; outline-offset: 4px; }
+    .play { padding: 10px 15px; border: 1.5px solid #4d6036; border-radius: 11px; background: #a9ca75; box-shadow: 0 3px #587746; color: #354229; font-weight: 700; text-decoration: none; }
+    nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0 16px; border-bottom: 1px solid #e4bd84; }
+    nav a { padding: 4px 10px; border: 1px solid #d4ad74; border-radius: 99px; background: #fff8e8; font-weight: 650; font-size: .84rem; text-decoration: none; }
+    nav a:hover { background: #ffe2a8; }
+    section { margin-top: 32px; scroll-margin-top: 10px; }
+    .screens { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    figure { min-width: 0; margin: 0; padding: 8px; border: 1.5px solid #c4935d; border-radius: 13px; background: #fffaf0; box-shadow: 0 3px #e3c18d; }
+    figure a { display: block; overflow: hidden; border-radius: 7px; }
+    img { width: 100%; height: auto; display: block; background: #fff0cc; }
+    figcaption { padding: 8px 4px 4px; color: #6f5341; font-size: .85rem; }
+    figcaption strong { display: block; color: #513525; font-size: .98rem; margin-bottom: 3px; }
+    .phone-screens { display: grid; grid-template-columns: repeat(2, minmax(0, 270px)); gap: 14px; }
+    @media (max-width: 660px) {
+      .screens { grid-template-columns: 1fr; }
+      .phone-screens { gap: 7px; }
+      .phone-screens figure { padding: 5px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <div><h1>拾光收纳箱</h1><p>从打开第一只箱子，到收起一张明信片。</p></div>
+      <a class="play" href="../">打开可玩原型 →</a>
+    </header>
+    <nav aria-label="原型页面">
+      <a href="#play-flow">开箱与收纳</a><a href="#handbook">手册与设置</a><a href="#mobile">手机界面</a>
+    </nav>
+    <section id="play-flow">
+      <h2>开箱与收纳</h2>
+      <div class="screens">
+        <figure>
+          <a href="cover.webp"><img src="cover.webp" width="1440" height="900" alt="封面的卡通便当插画和开始按钮"></a>
+          <figcaption><strong>封面</strong>第一次打开第一只箱子，下次回来可以直达上次的章节。每日一箱和随心禅模式放在下方。</figcaption>
+        </figure>
+        <figure>
+          <a href="workbench.webp"><img src="workbench.webp" width="1440" height="900" alt="收纳盘和待整理物件左右并排的工作台"></a>
+          <figcaption><strong>收纳工作台</strong>物件和对应名称放在一起，进度常驻右上角，旋转、撤销和提示集中在底部。</figcaption>
+        </figure>
+        <figure>
+          <a href="motion.webp"><picture><source media="(prefers-reduced-motion: reduce)" srcset="postcard.webp"><img src="motion.webp" width="960" height="600" loading="lazy" alt="落格弹星、合盖系丝带与明信片盖章的动效"></picture></a>
+          <figcaption><strong>落格和通关动效</strong>最后一件落位后，盒盖合拢、系上丝带，随后出现明信片。</figcaption>
+        </figure>
+        <figure>
+          <a href="postcard.webp"><img src="postcard.webp" width="1440" height="900" loading="lazy" alt="通关明信片及下一段时光按钮"></a>
+          <figcaption><strong>通关明信片</strong>可以接着玩下一章，也可以去翻阅已收藏的明信片。</figcaption>
+        </figure>
+      </div>
+    </section>
+    <section id="handbook">
+      <h2>手册与设置</h2>
+      <div class="screens">
+        <figure>
+          <a href="handbook.webp"><img src="handbook.webp" width="1440" height="900" loading="lazy" alt="拾光手册的章节入口和完成进度"></a>
+          <figcaption><strong>章节</strong>当前章节直接标在列表里，其他章节可随时打开。</figcaption>
+        </figure>
+        <figure>
+          <a href="collection.webp"><img src="collection.webp" width="1440" height="900" loading="lazy" alt="拾光手册中的已收藏明信片"></a>
+          <figcaption><strong>明信片册</strong>通关后可在这里重温故事。还没有收藏时，可从空状态跳去选章。</figcaption>
+        </figure>
+        <figure>
+          <a href="compendium.webp"><img src="compendium.webp" width="1440" height="900" loading="lazy" alt="展示四样已收集物件和待收集章节的小物图鉴"></a>
+          <figcaption><strong>小物图鉴</strong>上方展示已经收集的小物，下方可按章节继续收集。</figcaption>
+        </figure>
+        <figure>
+          <a href="empty.webp"><img src="empty.webp" width="1440" height="900" loading="lazy" alt="还没收藏明信片时进入章节列表的引导"></a>
+          <figcaption><strong>首次收藏前</strong>还没有明信片时，给出如何获得第一张的说明和入口。</figcaption>
+        </figure>
+        <figure>
+          <a href="sound.webp"><img src="sound.webp" width="1440" height="900" loading="lazy" alt="工作台顶部的声音设置，含音乐和音效两个开关"></a>
+          <figcaption><strong>声音设置</strong>背景音乐和交互音效可以分别开关。</figcaption>
+        </figure>
+      </div>
+    </section>
+    <section id="mobile">
+      <h2>手机界面</h2>
+      <div class="phone-screens">
+        <figure>
+          <a href="mobile.webp"><img src="mobile.webp" width="780" height="1688" loading="lazy" alt="手机版收纳盘居上、待收纳小物居下"></a>
+          <figcaption><strong>收纳工作台</strong>收纳盘与物件上下排列，工具集中在底部。</figcaption>
+        </figure>
+        <figure>
+          <a href="mobile-handbook.webp"><img src="mobile-handbook.webp" width="780" height="1688" loading="lazy" alt="手机版手册的标签页、章节进度和可滚动列表"></a>
+          <figcaption><strong>拾光手册</strong>章节使用单列，切换标签时保留顶部进度区。</figcaption>
+        </figure>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
