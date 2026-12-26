@@ -118,6 +118,7 @@ function drawShape(ctx, kind, size) {
   const s = size;
   ctx.beginPath();
   switch (kind) {
+    case "stickerStar":
     case "star":
       ctx.moveTo(0, -s);
       ctx.quadraticCurveTo(s * 0.17, -s * 0.2, s * 0.85, 0);
@@ -228,6 +229,12 @@ function drawShape(ctx, kind, size) {
   }
   ctx.closePath();
   ctx.fill();
+  if (kind === "stickerStar") {
+    ctx.strokeStyle = "#a96836";
+    ctx.lineWidth = Math.max(1.2, s * 0.15);
+    ctx.lineJoin = "round";
+    ctx.stroke();
+  }
 }
 
 function paintParticle(ctx, kind, x, y, size, color, alpha, angle = 0, flip = 1) {
@@ -340,6 +347,10 @@ export class CozyVfx {
     this.transition = Math.max(0, this.transition - step);
 
     for (const state of this.pieces.values()) {
+      if (state.slide) {
+        state.slide.age += step;
+        if (state.slide.age >= state.slide.duration || reduced) state.slide = null;
+      }
       state.tiltTarget *= Math.exp(-step * 10);
       advanceSpring(state.tilt, reduced ? 0 : state.tiltTarget, step, 21, 24);
       advanceSpring(state.lift, state.dragging ? (reduced ? 0.19 : 1) : 0, step, 23, 24);
@@ -353,7 +364,7 @@ export class CozyVfx {
     // Positions and sizes stay in Canvas CSS pixels, including on HiDPI displays.
     const w = this.width || 640;
     const h = this.height || 480;
-    const drift = step * (reduced ? 0.28 : 1);
+    const drift = reduced ? 0 : step;
     for (const p of this.ambient) {
       if (p.kind === "waterRing") continue;
       p.x += (p.vx + Math.sin(this.clock * 1.3 + p.phase) * 7) * drift / w;
@@ -494,20 +505,6 @@ export class CozyVfx {
     glow(ctx, 0, 0, h / 2 + cellSize * 0.8, "rgba(239, 183, 92, 0.21)", pulse);
     ctx.restore();
 
-    ctx.save();
-    for (const ripple of this.ripples) {
-      if (ripple.kind !== "landing") continue;
-      const [px, py] = cellCenter(ripple.cell, boardRect, cellSize);
-      const p = ripple.age / ripple.life;
-      const radius = cellSize * (0.16 + p * 0.33);
-      ctx.globalAlpha = (1 - p) ** 2 * 0.34;
-      ctx.strokeStyle = ripple.color;
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.ellipse(px, py + cellSize * 0.19, radius, radius * 0.42, 0, 0, TAU);
-      ctx.stroke();
-    }
-    ctx.restore();
   }
 
   drawBoardOverlay(ctx, boardRect, cellSize, time) {
@@ -532,6 +529,7 @@ export class CozyVfx {
   drawRipples(ctx, board, size) {
     ctx.save();
     for (const ripple of this.ripples) {
+      if (ripple.age < 0) continue;
       const p = ripple.age / ripple.life;
       ctx.globalAlpha = (1 - p) ** 1.7 * ripple.alpha;
       ctx.strokeStyle = ripple.color;
@@ -539,8 +537,12 @@ export class CozyVfx {
       if (ripple.kind === "landing") {
         if (!hasBoard(board, size)) continue;
         const [x, y] = cellCenter(ripple.cell, board, size);
-        const side = size * (0.65 + (1 - (1 - p) ** 2) * 0.47);
+        const side = size * (this.reducedMotion ? 0.91 : 0.79 + (1 - (1 - p) ** 3) * 0.23);
         roundRectPath(ctx, x - side / 2, y - side / 2, side, side, size * 0.16);
+        ctx.fillStyle = CREAM;
+        ctx.globalAlpha *= 0.26;
+        ctx.fill();
+        ctx.globalAlpha = (1 - p) ** 1.7 * ripple.alpha;
       } else {
         const r = ripple.radius * (0.23 + p * 0.77);
         ctx.beginPath();
@@ -688,7 +690,7 @@ export class CozyVfx {
     if (!this.pieces.has(pieceId)) {
       this.pieces.set(pieceId, {
         xScale: spring(), yScale: spring(), angle: spring(), shake: spring(),
-        tilt: spring(), lift: spring(), tiltTarget: 0, dragging: false,
+        tilt: spring(), lift: spring(), tiltTarget: 0, dragging: false, slide: null,
         x: null, y: null, trailTime: 0, glow: 0, color: CREAM,
       });
     }
@@ -699,11 +701,14 @@ export class CozyVfx {
     const state = this.pieces.get(pieceId);
     if (!state) return { offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1, angleRad: 0, glowAlpha: 0, glowColor: CREAM };
     const lift = state.lift.value;
+    const slide = this.reducedMotion ? null : state.slide;
+    const remaining = slide ? (1 - slide.age / slide.duration) ** 3 : 0;
+    const zoom = 1 + (slide ? (slide.scale - 1) * remaining : 0);
     return {
-      offsetX: state.shake.value,
-      offsetY: lift ? -3.4 * lift : 0,
-      scaleX: 1 + state.xScale.value + lift * 0.045,
-      scaleY: 1 + state.yScale.value + lift * 0.045,
+      offsetX: state.shake.value + (slide?.dx ?? 0) * remaining,
+      offsetY: -3.4 * lift + (slide?.dy ?? 0) * remaining,
+      scaleX: zoom * (1 + state.xScale.value + lift * 0.045),
+      scaleY: zoom * (1 + state.yScale.value + lift * 0.045),
       angleRad: state.angle.value + clamp(state.tilt.value, -0.13, 0.13),
       glowAlpha: state.glow,
       glowColor: state.color,
@@ -714,11 +719,19 @@ export class CozyVfx {
     const state = this.pieceState(pieceId);
     if (!state) return;
     state.dragging = true;
+    state.slide = null;
     state.x = Number.isFinite(x) ? x : null;
     state.y = Number.isFinite(y) ? y : null;
     state.trailTime = 0;
     state.tiltTarget = 0;
     strike(state.shake, 0);
+    if (!this.reducedMotion) {
+      strike(state.xScale, -0.055);
+      strike(state.yScale, 0.11);
+      this.burst(x, y, [CREAM, BUTTER], ["dot", "star"], 5, {
+        speed: 35, spread: 8, lift: 22, size: 2.8, life: 0.36,
+      });
+    }
   }
 
   onDragMove(pieceId, x, y, dt) {
@@ -733,15 +746,15 @@ export class CozyVfx {
       state.tiltTarget = clamp((dx + dy * 0.23) / elapsed * 0.00024, -0.13, 0.13);
       const reduced = this.reducedMotion;
       state.trailTime += elapsed;
-      if (distance >= 3 && distance / elapsed > 105 && state.trailTime >= (reduced ? 0.13 : 0.025)) {
+      if (!reduced && distance >= 4 && distance / elapsed > 140 && state.trailTime >= 0.04) {
         state.trailTime = 0;
-        const count = reduced ? 1 : clamp(Math.ceil(distance / 15), 1, 4);
+        const count = clamp(Math.ceil(distance / 19), 1, 3);
         for (let i = 1; i <= count; i++) {
           const p = i / (count + 1);
           this.addParticle(state.x + dx * p, state.y + dy * p, {
             kind: i % 2 ? "star" : "dot", color: i % 2 ? BUTTER : CREAM,
             vx: clamp(-dx * 0.4, -24, 24), vy: random(-19, -7), life: random(0.24, 0.4),
-            size: random(1.3, 3.1), gravity: 22, alpha: reduced ? 0.43 : 0.79,
+            size: random(1.3, 3.1), gravity: 22, alpha: 0.69,
           });
         }
       }
@@ -755,6 +768,17 @@ export class CozyVfx {
     if (!state) return;
     state.dragging = false;
     state.tiltTarget = 0;
+  }
+
+  easePieceTo(pieceId, dx, dy, scale) {
+    if (this.reducedMotion) return;
+    const state = this.pieceState(pieceId);
+    const duration = clamp(0.14 + Math.hypot(dx, dy) * 0.0007, 0.14, 0.33);
+    state.slide = { dx, dy, scale, age: 0, duration };
+  }
+
+  clearPieceMotion(pieceId) {
+    this.pieces.delete(pieceId);
   }
 
   onPieceRotated(pieceId, deltaSteps = 1) {
@@ -786,8 +810,8 @@ export class CozyVfx {
     if (state) {
       this.onDragEnd(pieceId);
       strike(state.lift, 0);
-      strike(state.xScale, reduced ? 0.039 : 0.12);
-      strike(state.yScale, reduced ? -0.03 : -0.11);
+      strike(state.xScale, reduced ? 0.039 : 0.14);
+      strike(state.yScale, reduced ? -0.03 : -0.14);
       state.glow = reduced ? 0.26 : 0.55;
       state.color = color;
     }
@@ -795,13 +819,19 @@ export class CozyVfx {
     if (!cells.length || !hasBoard(boardRect, cellSize)) return;
     const [x, y] = cellCenter(centroid(cells), boardRect, cellSize);
     if (state) Object.assign(state, { x, y });
-    for (const cell of cells) {
-      this.ripples.push({ kind: "landing", cell, color, age: 0, life: 0.47, alpha: reduced ? 0.47 : 0.83 });
-    }
+    cells.forEach((cell, index) => {
+      const delay = reduced ? 0 : 0.04 + index * 0.034;
+      this.ripples.push({ kind: "landing", cell, color, age: -delay, life: 0.49, alpha: reduced ? 0.53 : 0.94 });
+    });
     const progress = Number.isFinite(filledRatio) ? clamp(filledRatio, 0, 1) : 0.5;
-    this.burst(x, y, [color, BUTTER, CREAM], ["star", "dot", "star", "leaf"], 5 + Math.round(progress * 11), {
-      speed: 53 + progress * 48, spread: cellSize * (0.16 + progress * 0.23),
-      lift: 38 + progress * 24, size: 2.8 + progress * 1.3,
+    if (reduced) return;
+    this.addParticle(x, y - cellSize * 0.3, {
+      kind: "stickerStar", color: "#ffcf65", vx: 0, vy: -75, gravity: 24,
+      life: 0.49, size: clamp(cellSize * 0.15, 6, 13), alpha: 0.99,
+    });
+    this.burst(x, y, [color, BUTTER, CREAM], ["star", "dot", "leaf"], 4 + Math.round(progress * 8), {
+      speed: 45 + progress * 46, spread: cellSize * (0.22 + progress * 0.23),
+      lift: 32 + progress * 26, size: 3.5 + progress * 1.5,
     });
   }
 
@@ -819,14 +849,11 @@ export class CozyVfx {
     const reduced = this.reducedMotion;
     if (state) {
       state.shake.value = 0;
-      state.shake.velocity = reduced ? 45 : 315;
+      state.shake.velocity = reduced ? 0 : 240;
       state.glow = 0.32;
       state.color = PEACH;
       if (pointIsValid(x, y)) Object.assign(state, { x, y });
     }
-    this.burst(x, y, ["#e8bb9e", "#d8ad8b", CREAM], ["dot", "dot", "star"], 7, {
-      speed: 42, spread: 10, lift: 15, gravity: 23, size: 2.7, life: 0.35, alpha: 0.59,
-    });
   }
 
   onDecorInteract(kind, px, py, cellSize = 60, accentColor = PEACH) {
@@ -898,20 +925,20 @@ export class CozyVfx {
   advanceWin(dt) {
     const win = this.win;
     win.age += dt;
-    const waves = this.reducedMotion ? [0, 0.4] : [0, 0.19, 0.4, 0.66];
+    const waves = this.reducedMotion ? [] : [0.28, 0.59, 0.78];
     const { x, y, w, h } = win.board;
     while (win.wave < waves.length && win.age >= waves[win.wave]) {
       const wave = win.wave++;
-      const cx = x + w * [0.5, 0.24, 0.75, 0.53][wave];
-      const cy = y + h * [0.59, 0.47, 0.47, 0.32][wave];
+      const cx = x + w * [0.18, 0.83, 0.53][wave];
+      const cy = y + h * [0.65, 0.58, 0.36][wave];
       const impulse = clamp(Math.min(w, h) / 2, 95, 185);
-      this.burst(cx, cy, win.colors, ["ribbon", "ribbon", "dot", "ribbon"], 23, {
+      this.burst(cx, cy, win.colors, ["ribbon", "petal", "ribbon", "leaf"], 19, {
         speed: impulse, spread: 23, lift: impulse * 0.88, gravity: 157,
         drag: 1.02, size: 5.6, life: 1.69,
       });
-      this.burst(cx, cy, [BUTTER, CREAM, win.colors[0]], ["star", "star", "dot"], 11, {
+      this.burst(cx, cy, [BUTTER, CREAM, "#ffcb60"], ["stickerStar", "star", "dot"], 9, {
         speed: impulse * 0.69, spread: 18, lift: impulse * 0.73, gravity: 56,
-        size: 4.9, life: 1.04,
+        size: 6, life: 1.04,
       });
     }
   }

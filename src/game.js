@@ -29,15 +29,21 @@ const thumbnailCache = new Map();
 
 const canvas = document.getElementById("game-canvas");
 const ctx = canvas.getContext("2d");
+const elApp = document.getElementById("app");
 
 // UI 元素
 const elBrandHome = document.getElementById("brand-home");
 const elSubtitle = document.getElementById("scene-subtitle");
+const elSceneChapter = document.getElementById("scene-chapter");
 const elProgressPill = document.getElementById("progress-pill");
+const elProgressTrack = document.getElementById("progress-track");
 const elPlacedCount = document.getElementById("placed-count");
 const elStoryStrip = document.getElementById("story-strip");
 const elStoryIntro = document.getElementById("story-intro");
 const elRulesBar = document.getElementById("rules-bar");
+const elCoach = document.getElementById("game-coach");
+const elCoachLabel = document.getElementById("coach-label");
+const elCoachText = document.getElementById("coach-text");
 const elTitleOverlay = document.getElementById("title-overlay");
 const elWinOverlay = document.getElementById("win-overlay");
 const elChaptersOverlay = document.getElementById("chapters-overlay");
@@ -47,6 +53,11 @@ const elSpecialModesRow = document.getElementById("special-modes-row");
 const elPostcardsGrid = document.getElementById("postcards-grid");
 const elCompendiumGrid = document.getElementById("compendium-grid");
 const elChaptersProgress = document.getElementById("chapters-progress");
+const elCollectionProgress = document.getElementById("collection-progress");
+const elEmptyPostcards = document.getElementById("empty-postcards");
+const elEmptyCompendium = document.getElementById("empty-compendium");
+const elCompendiumPending = document.getElementById("compendium-pending");
+const elCompendiumPendingTitle = document.getElementById("compendium-pending-title");
 const elTabPanels = {
   chapters: document.getElementById("tab-panel-chapters"),
   postcards: document.getElementById("tab-panel-postcards"),
@@ -55,6 +66,8 @@ const elTabPanels = {
 const elTabBtns = Array.from(document.querySelectorAll(".handbook-tab"));
 
 const btnStart = document.getElementById("btn-start");
+const elStartLabel = document.getElementById("start-label");
+const elDailyTitleLabel = document.getElementById("daily-title-label");
 const btnDailyFromTitle = document.getElementById("btn-daily-from-title");
 const btnRandomFromTitle = document.getElementById("btn-random-from-title");
 const btnOpenChaptersTitle = document.getElementById("btn-open-chapters-from-title");
@@ -63,14 +76,18 @@ const btnChapters = document.getElementById("btn-chapters");
 const btnCloseChapters = document.getElementById("btn-close-chapters");
 const btnBgm = document.getElementById("btn-bgm");
 const btnSound = document.getElementById("btn-sound");
+const elSoundMenu = document.getElementById("sound-menu");
 
 const btnRotate = document.getElementById("btn-rotate");
 const btnUndo = document.getElementById("btn-undo");
 const btnHint = document.getElementById("btn-hint");
+const elHintButtonLabel = document.getElementById("hint-button-label");
+const btnCoachDismiss = document.getElementById("btn-coach-dismiss");
 const btnReset = document.getElementById("btn-reset");
 const btnNewRandom = document.getElementById("btn-new-random");
 const btnReplay = document.getElementById("btn-replay");
 const btnNextLevel = document.getElementById("btn-next-level");
+const btnWinCollection = document.getElementById("btn-win-collection");
 
 const elWinStampMark = document.getElementById("win-stamp-mark");
 const elWinEmoji = document.getElementById("win-emoji");
@@ -79,6 +96,31 @@ const elWinDate = document.getElementById("win-date");
 const elWinTitle = document.getElementById("win-title");
 const elWinStory = document.getElementById("win-story");
 const elWinStats = document.getElementById("win-stats");
+
+const screenLayers = [elChaptersOverlay, elWinOverlay, elTitleOverlay, elApp];
+const screenFocus = new WeakMap();
+let activeScreen;
+
+function syncActiveScreen() {
+  const next = screenLayers.find((layer) => layer.classList.contains("visible")) || elApp;
+  if (next === activeScreen) return;
+  const prior = activeScreen;
+  if (prior?.contains(document.activeElement)) screenFocus.set(prior, document.activeElement);
+  for (const layer of screenLayers) layer.inert = layer !== next;
+  activeScreen = next;
+  const remembered = screenFocus.get(next);
+  if (remembered?.isConnected && !remembered.disabled) {
+    remembered.focus({ preventScroll: true });
+  } else if (prior) {
+    next.querySelector("[data-screen-focus]")?.focus({ preventScroll: true });
+  }
+}
+
+const screenObserver = new MutationObserver(syncActiveScreen);
+for (const layer of screenLayers.slice(0, -1)) {
+  screenObserver.observe(layer, { attributes: true, attributeFilter: ["class"] });
+}
+syncActiveScreen();
 
 // 游戏运行时状态
 let dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -92,7 +134,10 @@ let pieces = [];
 let undoStack = [];
 let selectedId = null;
 let hoveredId = null;
-let hintTarget = null;
+let tutorial = null;
+let coachHelp = null;
+let coachDisplay = null;
+let rejectedDrop = null;
 let levelWon = false;
 let winAnim = 0;
 let winTimers = [];
@@ -111,10 +156,12 @@ let lastClick = { id: null, time: 0 };
 // 布局缓存
 let layout = {
   cellSize: 64,
-  trayCellSize: 40,
+  phone: false,
+  singleRow: false,
   boardRect: { x: 0, y: 0, w: 0, h: 0 },
   trayRect: { x: 0, y: 0, w: 0, h: 0 },
-  isPortrait: false,
+  boxPanel: null,
+  trayPanel: null,
 };
 
 // 物件图鉴温暖小语池（按类别赋予每件小物治愈寄语）
@@ -186,6 +233,7 @@ function loadProgress() {
       daily: parsed.daily && typeof parsed.daily === "object" ? parsed.daily : {},
       randomCleared: Number.isInteger(parsed.randomCleared) ? parsed.randomCleared : 0,
       lastLevelId: Number.isInteger(parsed.lastLevelId) ? parsed.lastLevelId : null,
+      firstBoxGuideDone: parsed.firstBoxGuideDone === true,
       muted: Boolean(parsed.muted),
       bgmEnabled: parsed.bgmEnabled !== undefined ? Boolean(parsed.bgmEnabled) : true,
     };
@@ -196,6 +244,7 @@ function loadProgress() {
       daily: {},
       randomCleared: 0,
       lastLevelId: null,
+      firstBoxGuideDone: false,
       muted: false,
       bgmEnabled: true,
     };
@@ -231,11 +280,8 @@ audio.muted = progress.muted;
 audio.bgmEnabled = progress.bgmEnabled;
 
 function syncAudioButtons() {
-  btnSound.textContent = audio.muted ? "🔇" : "🔊";
-  btnSound.classList.toggle("is-off", audio.muted);
-  btnBgm.textContent = "🎵";
-  btnBgm.classList.toggle("is-off", !audio.bgmEnabled);
-  btnBgm.title = audio.bgmEnabled ? "八音盒与场景白噪音：已开启" : "八音盒与场景白噪音：已关闭";
+  btnSound.setAttribute("aria-pressed", String(!audio.muted));
+  btnBgm.setAttribute("aria-pressed", String(audio.bgmEnabled));
 }
 
 function syncDailyBadges() {
@@ -245,9 +291,9 @@ function syncDailyBadges() {
   btnDaily.classList.toggle("has-dot", !doneToday);
   if (btnDailyFromTitle) {
     btnDailyFromTitle.classList.toggle("done-today", doneToday);
-    btnDailyFromTitle.textContent = doneToday
+    elDailyTitleLabel.textContent = doneToday
       ? `✓ 今日已收纳${streak > 1 ? ` · ${streak}天` : ""}`
-      : "📅 今日一箱";
+      : "今日一箱";
   }
 }
 
@@ -284,9 +330,12 @@ function applyLevelObject(lvlObj, { animateTransition = true, rememberStoryProgr
     saveProgress(progress);
   }
 
+  const needsTutorial = level === LEVELS[0] && !progress.firstBoxGuideDone && !progress.completed[level.id];
+  tutorial = needsTutorial ? { phase: "drag", pieceId: "onigiri" } : null;
+
   pieces = level.pieces.map((p, i) => ({
     ...p,
-    rot: p.initRot || 0,
+    rot: needsTutorial ? firstBoxRotation(p) : p.initRot || 0,
     placed: false,
     gridX: 0,
     gridY: 0,
@@ -299,8 +348,11 @@ function applyLevelObject(lvlObj, { animateTransition = true, rememberStoryProgr
   undoStack = [];
   selectedId = null;
   hoveredId = null;
-  hintTarget = null;
+  coachHelp = null;
+  rejectedDrop = null;
   drag = null;
+  lastClick = { id: null, time: 0 };
+  canvas.classList.remove("dragging");
   levelWon = false;
   winAnim = 0;
   decorPulse = {};
@@ -309,7 +361,8 @@ function applyLevelObject(lvlObj, { animateTransition = true, rememberStoryProgr
   lastPlacedCount = 0;
   ruleStates = new Map();
 
-  elSubtitle.textContent = `${level.chapter} · ${level.title}`;
+  elSceneChapter.textContent = level.chapter;
+  elSubtitle.textContent = level.title;
   setStoryText(level.intro, animateTransition);
   elWinOverlay.classList.remove("visible");
   elWinOverlay.setAttribute("aria-hidden", "true");
@@ -368,6 +421,9 @@ function getCompletedStoryCount() {
 function updateHud({ silentRules = false } = {}) {
   const placed = pieces.filter((p) => p.placed).length;
   elPlacedCount.textContent = `${placed} / ${pieces.length}`;
+  elProgressTrack.style.setProperty("--fill", placed / pieces.length);
+  elProgressTrack.setAttribute("aria-valuemax", pieces.length);
+  elProgressTrack.setAttribute("aria-valuenow", placed);
   if (placed > lastPlacedCount) {
     triggerClassAnim(elProgressPill, "vfx-pop");
   }
@@ -375,6 +431,7 @@ function updateHud({ silentRules = false } = {}) {
   btnUndo.disabled = undoStack.length === 0;
   btnRotate.disabled = !selectedId;
   renderRules(silentRules);
+  updateCoach();
 }
 
 // 规则判定
@@ -389,9 +446,11 @@ function getBlockedCellsForTarget(target) {
     .map((b) => [b.x, b.y]);
 }
 
-function evaluateRuleWithCells(rule) {
-  const pA = pieces.find((p) => p.id === rule.a);
-  const cA = getPieceWorldCells(pA);
+function evaluateRuleWithCells(rule, proposed = null) {
+  const cellsFor = (id) => proposed?.pieceId === id
+    ? proposed.worldCells
+    : getPieceWorldCells(pieces.find((p) => p.id === id));
+  const cA = cellsFor(rule.a);
   if (!cA) return { status: "pending", cellsA: null, cellsB: null };
 
   if (rule.type === "near_blocked") {
@@ -403,8 +462,7 @@ function evaluateRuleWithCells(rule) {
     };
   }
 
-  const pB = pieces.find((p) => p.id === rule.b);
-  const cB = getPieceWorldCells(pB);
+  const cB = cellsFor(rule.b);
   if (!cB) return { status: "pending", cellsA: cA, cellsB: null };
 
   const adj = areCellsAdjacent(cA, cB);
@@ -446,127 +504,105 @@ function renderRules(silent = false) {
 
 // 响应式布局计算：宽屏左右分布，竖屏上下分布
 function computeLayout() {
-  const dockSpace = 76;
-  const padX = Math.max(16, viewW * 0.035);
-  const padY = 16;
-  const availW = viewW - padX * 2;
-  const availH = Math.max(260, viewH - dockSpace - padY * 2);
+  const stacked = viewW < 700;
+  layout.phone = viewW <= 500;
+  layout.singleRow = layout.phone && pieces.length <= 4 && window.innerHeight <= 740;
+  const inset = stacked ? 7 : 14;
+  const gap = stacked ? 7 : 12;
+  const width = viewW - inset * 2;
+  const height = viewH - inset * 2;
+  const panelW = stacked ? width : Math.round((width - gap) * 0.56);
+  // 短屏首关横排四件，留出一行名称，把多余高度还给棋盘。
+  const trayHeight = window.innerHeight <= 610 ? 120 : 134;
+  const panelH = layout.singleRow ? height - gap - trayHeight
+    : stacked ? Math.round((height - gap) * 0.56) : height;
+  const box = { x: inset, y: inset, w: panelW, h: panelH };
+  const tray = stacked
+    ? { x: inset, y: box.y + box.h + gap, w: width, h: height - panelH - gap }
+    : { x: box.x + box.w + gap, y: inset, w: width - panelW - gap, h: height };
 
-  const isPortrait = viewW < 760 || viewH > viewW * 1.1;
-  layout.isPortrait = isPortrait;
+  const header = layout.phone ? 28 : stacked ? 32 : 50;
+  const boxAreaH = box.h - header;
+  const maxCellW = (box.w - 49) / level.cols;
+  const maxCellH = (boxAreaH - 43) / level.rows;
+  const cellSize = Math.floor(Math.min(stacked ? 70 : 96, maxCellW, maxCellH));
+  const bw = cellSize * level.cols;
+  const bh = cellSize * level.rows;
 
-  if (!isPortrait) {
-    const boxAreaW = availW * 0.52;
-    const trayAreaW = availW * 0.43;
-    const maxCellW = (boxAreaW - 44) / level.cols;
-    const maxCellH = (availH - 56) / level.rows;
-    const cellSize = Math.max(42, Math.min(84, Math.floor(Math.min(maxCellW, maxCellH))));
-
-    const bw = cellSize * level.cols;
-    const bh = cellSize * level.rows;
-    const totalContentW = bw + 48 + trayAreaW;
-    const startX = (viewW - totalContentW) / 2 + 20;
-
-    layout.cellSize = cellSize;
-    layout.boardRect = {
-      x: Math.round(startX),
-      y: Math.round(padY + (availH - bh) / 2),
-      w: bw,
-      h: bh,
-    };
-    layout.trayRect = {
-      x: Math.round(startX + bw + 48),
-      y: Math.round(padY + Math.max(8, (availH - Math.min(availH, 460)) / 2)),
-      w: Math.round(trayAreaW),
-      h: Math.round(Math.min(availH, 460)),
-    };
-  } else {
-    const boxAreaH = availH * 0.54;
-    const trayAreaH = availH * 0.42;
-    const maxCellW = (availW - 36) / level.cols;
-    const maxCellH = (boxAreaH - 36) / level.rows;
-    const cellSize = Math.max(36, Math.min(68, Math.floor(Math.min(maxCellW, maxCellH))));
-
-    const bw = cellSize * level.cols;
-    const bh = cellSize * level.rows;
-    layout.cellSize = cellSize;
-    layout.boardRect = {
-      x: Math.round((viewW - bw) / 2),
-      y: Math.round(padY + (boxAreaH - bh) / 2 + 4),
-      w: bw,
-      h: bh,
-    };
-    layout.trayRect = {
-      x: Math.round(padX),
-      y: Math.round(padY + boxAreaH + 14),
-      w: Math.round(availW),
-      h: Math.round(trayAreaH),
-    };
-  }
+  layout.boxPanel = box;
+  layout.trayPanel = tray;
+  layout.cellSize = cellSize;
+  layout.boardRect = {
+    x: Math.round(box.x + (box.w - bw) / 2),
+    y: Math.round(box.y + header + (boxAreaH - bh) / 2 + 4),
+    w: bw,
+    h: bh,
+  };
+  layout.trayRect = { x: tray.x + 6, y: tray.y + header, w: tray.w - 12, h: tray.h - header - 5 };
 
   arrangeTrayPieces();
 }
 
 // 托盘物件按固定 traySlot 美观排布
 function arrangeTrayPieces() {
-  const { trayRect, cellSize } = layout;
-  const cols = pieces.length >= 7 ? 3 : trayRect.w < 340 ? 2 : 3;
+  const { trayRect, cellSize, phone, singleRow } = layout;
+  const cols = singleRow ? pieces.length : phone ? Math.min(5, Math.ceil(pieces.length / 2))
+    : pieces.length <= 4 ? 2 : 3;
   const rows = Math.ceil(pieces.length / cols);
-  const innerPadX = 10;
-  const innerPadY = 10;
-  const slotW = (trayRect.w - innerPadX * 2) / cols;
-  const slotH = (trayRect.h - innerPadY * 2) / Math.max(1, rows);
+  const pad = phone ? 2 : 10;
+  const slotW = (trayRect.w - pad * 2) / cols;
+  const slotH = (trayRect.h - pad * 2) / rows;
+  const labelSpace = slotW >= (phone ? 64 : 94) && slotH >= 80 ? 18 : 0;
+  const sizes = pieces.map(p => getShapeSize(rotateCells(p.cells, p.rot)));
+  const maxDim = Math.max(2, ...sizes.map(sz => Math.max(sz.w, sz.h)));
 
-  let maxShapeDim = 2;
-  for (const p of pieces) {
-    for (let r = 0; r < 2; r++) {
-      const sz = getShapeSize(rotateCells(p.cells, r));
-      maxShapeDim = Math.max(maxShapeDim, sz.w, sz.h);
-    }
-  }
-  const idealTrayCell = Math.min(
-    cellSize * 0.68,
-    (slotW - 14) / Math.max(2, maxShapeDim),
-    (slotH - 14) / Math.max(2, maxShapeDim)
-  );
-  layout.trayCellSize = Math.max(16, Math.floor(idealTrayCell));
-
-  for (const p of pieces) {
+  for (const [i, p] of pieces.entries()) {
     const slot = p.traySlot;
     const col = slot % cols;
     const row = Math.floor(slot / cols);
-    const cx = trayRect.x + innerPadX + slotW * (col + 0.5);
-    const cy = trayRect.y + innerPadY + slotH * (row + 0.5);
-    const cells = rotateCells(p.cells, p.rot);
-    const sz = getShapeSize(cells);
-    p.trayX = cx - (sz.w * layout.trayCellSize) / 2;
-    p.trayY = cy - (sz.h * layout.trayCellSize) / 2;
+    const rowCount = phone ? Math.min(cols, pieces.length - row * cols) : cols;
+    const cx = trayRect.x + trayRect.w / 2 + slotW * (col + 0.5 - rowCount / 2);
+    const cy = trayRect.y + pad + slotH * (row + 0.5);
+    const sz = sizes[i];
+    // 手机按每件的最长边定比例，旋转时图案不会忽大忽小。
+    const dim = phone ? Math.max(2, sz.w, sz.h) : maxDim;
+    const room = Math.min(slotW, slotH - labelSpace) - (phone ? 10 : 14);
+    const s = Math.max(1, Math.floor(Math.min(cellSize * (phone ? 0.9 : 0.68), room / dim)));
+    p.trayCellSize = s;
+    p.trayX = cx - sz.w * s / 2;
+    p.trayY = cy - (sz.h * s + labelSpace) / 2;
+    const labelY = phone ? cy + slotH / 2 - 10 : p.trayY + sz.h * s + 12;
+    p.trayLabel = labelSpace ? { x: cx, y: labelY, width: slotW - 8 } : null;
+    // 热区不跨槽位，包含名称。已放入棋盘的物件仍按实际形状命中。
+    p.trayHit = phone ? { cx, cy, halfW: Math.min(slotW / 2, Math.max(32, sz.w * s / 2 + 18)), halfH: slotH / 2 } : null;
   }
 }
 
-function isBlocked(gx, gy) {
-  return level.blocked.some((b) => b.x === gx && b.y === gy);
+function getPlacementIssue(pieceId, gx, gy, cells) {
+  const world = cells.map(([x, y]) => [gx + x, gy + y]);
+  if (world.some(([x, y]) => x < 0 || y < 0 || x >= level.cols || y >= level.rows)) {
+    return { kind: "edge" };
+  }
+  const overlaps = (x, y) => world.some(([wx, wy]) => wx === x && wy === y);
+  const blocked = level.blocked.find((cell) => overlaps(cell.x, cell.y));
+  if (blocked) return { kind: "blocked", cell: blocked };
+  for (const other of pieces) {
+    if (other.id === pieceId || !other.placed) continue;
+    if (getPieceWorldCells(other).some(([x, y]) => overlaps(x, y))) {
+      return { kind: "occupied", piece: other };
+    }
+  }
+  return null;
 }
 
 function canPlace(pieceId, gx, gy, cells) {
-  for (const [cx, cy] of cells) {
-    const x = gx + cx;
-    const y = gy + cy;
-    if (x < 0 || y < 0 || x >= level.cols || y >= level.rows) return false;
-    if (isBlocked(x, y)) return false;
-    for (const other of pieces) {
-      if (other.id === pieceId || !other.placed) continue;
-      const oCells = rotateCells(other.cells, other.rot);
-      for (const [ox, oy] of oCells) {
-        if (other.gridX + ox === x && other.gridY + oy === y) return false;
-      }
-    }
-  }
-  return true;
+  return !getPlacementIssue(pieceId, gx, gy, cells);
 }
 
 // 填充并展示过关或回看明信片弹窗
 function populatePostcardModal(lvlObj, { statsText = "", stampText = "收纳完成", primaryText = "下一段时光 →", ghostText = "再整理一次" } = {}) {
+  elWinOverlay.classList.toggle("has-bento-art", !lvlObj.isGenerated && lvlObj.id === LEVELS[0].id);
+  btnWinCollection.classList.toggle("hidden", lvlObj.isGenerated || postcardReadbackChapterIdx !== null);
   elWinStampMark.textContent = stampText;
   elWinEmoji.textContent = lvlObj.emoji;
   elWinChapter.textContent = `${lvlObj.chapter} · ${lvlObj.title}`;
@@ -590,11 +626,16 @@ function checkWin() {
   if (!allRulesOk) {
     audio.playInvalid();
     haptics.invalid();
-    setStoryText("满格啦！再看看上方的小叮嘱，稍微调换一下位置就完美了~", true);
+    const conflict = findRuleConflict();
+    if (conflict) explainRuleConflict(conflict, true);
+    updateCoach();
     return;
   }
 
   levelWon = true;
+  finishTutorial();
+  clearMoveHelp();
+  updateCoach();
   winAnim = 0.001;
   audio.playRibbon();
   haptics.win();
@@ -662,7 +703,7 @@ function checkWin() {
         primaryText,
         ghostText: "再整理一次",
       });
-    }, 1250)
+    }, vfx.reducedMotion ? 280 : 1320)
   );
 }
 
@@ -677,7 +718,7 @@ function getPieceRenderParams(p) {
   return {
     x: p.trayX,
     y: p.trayY,
-    s: layout.trayCellSize,
+    s: p.trayCellSize,
   };
 }
 
@@ -691,20 +732,35 @@ function getPieceVisualCenter(p) {
   };
 }
 
-function hitTestPiece(px, py) {
-  const order = [...pieces].reverse();
-  for (const p of order) {
+function hitTestPiece(px, py, touch = false) {
+  let nearest = null;
+  let nearestDistance = touch ? (layout.phone ? Infinity : 10) : 0;
+  for (let i = pieces.length - 1; i >= 0; i--) {
+    const p = pieces[i];
+    if (touch && !p.placed && p.trayHit) {
+      const { cx, cy, halfW, halfH } = p.trayHit;
+      if (Math.abs(px - cx) > halfW || Math.abs(py - cy) > halfH) continue;
+    }
     const { x, y, s } = getPieceRenderParams(p);
     const cells = rotateCells(p.cells, p.rot);
     for (const [cx, cy] of cells) {
       const rx = x + cx * s;
       const ry = y + cy * s;
       if (px >= rx && px <= rx + s && py >= ry && py <= ry + s) {
-        return p;
+        return { piece: p, x: px, y: py };
+      }
+      if (!p.placed && nearestDistance > 0) {
+        const dx = Math.max(rx - px, px - rx - s, 0);
+        const dy = Math.max(ry - py, py - ry - s, 0);
+        const distance = Math.hypot(dx, dy);
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          nearest = { piece: p, x: rx + s / 2, y: ry + s / 2 };
+        }
       }
     }
   }
-  return null;
+  return nearest;
 }
 
 function getCanvasPoint(e) {
@@ -739,6 +795,7 @@ function rotatePiece(pieceId) {
     haptics.rotate();
     vfx.onPieceRotated(p.id, 1);
     arrangeTrayPieces();
+    if (!p.placed) afterTrayRotation(p);
     return;
   }
 
@@ -764,6 +821,7 @@ function rotatePiece(pieceId) {
       p.rot = newRot;
       p.gridX = placedPos.x;
       p.gridY = placedPos.y;
+      clearMoveHelp();
       moveCount++;
       audio.playRotate();
       haptics.rotate();
@@ -785,35 +843,199 @@ function rotatePiece(pieceId) {
     haptics.rotate();
     arrangeTrayPieces();
     vfx.onPieceRotated(p.id, 1);
+    afterTrayRotation(p);
   }
 }
 
-// 轻柔提示
+function afterTrayRotation(piece) {
+  rejectedDrop = null;
+  if (coachHelp?.kind === "drop") coachHelp = null;
+  if (tutorial?.phase === "rotate") tutorial = { phase: "fit", pieceId: piece.id };
+  updateCoach();
+}
+
+function firstBoxRotation(piece) {
+  if (piece.id === "onigiri") return piece.solution.rot;
+  if (piece.id === "tamago") return (piece.solution.rot + 3) % 4;
+  return piece.initRot || 0;
+}
+
+function referencePlacement(piece) {
+  const { x, y, rot } = piece.solution;
+  const cells = rotateCells(piece.cells, rot);
+  return { pieceId: piece.id, x, y, rot, cells, worldCells: cells.map(([cx, cy]) => [cx + x, cy + y]) };
+}
+
+function turnsToMatch(piece, placement) {
+  return [0, 1, 2, 3].find((step) => areShapesEquivalent(piece.cells, piece.rot + step, placement.rot));
+}
+
+function placementCopy(piece, placement) {
+  const turns = turnsToMatch(piece, placement);
+  if (!turns) return `把「${piece.name}」拖到亮框里。`;
+  const action = selectedId === piece.id ? "" : "点选";
+  return `${action}「${piece.name}」旋转 ${turns} 次，再拖入亮框。`;
+}
+
+function finishTutorial() {
+  if (!tutorial) return;
+  tutorial = null;
+  progress.firstBoxGuideDone = true;
+  saveProgress(progress);
+}
+
+function advanceTutorialAfterDrop(piece) {
+  if (!tutorial) return;
+  if (tutorial.phase === "fit" && tutorial.pieceId === piece.id) {
+    finishTutorial();
+  } else if (tutorial.phase === "drag" || tutorial.pieceId === piece.id) {
+    const next = pieces.find((p) => !p.placed && p.id === "tamago") || pieces.find((p) => !p.placed);
+    if (next) tutorial = { phase: "rotate", pieceId: next.id };
+  }
+}
+
+function tutorialHelp() {
+  if (!tutorial) return null;
+  const piece = pieces.find((p) => p.id === tutorial.pieceId);
+  const draft = referencePlacement(piece);
+  const free = canPlace(piece.id, draft.x, draft.y, draft.cells);
+  const rotating = tutorial.phase === "rotate";
+  const text = rotating
+    ? `点「${piece.name}」，再点「旋转」。`
+    : free ? placementCopy(piece, draft) : `试着把「${piece.name}」拖进能对齐的空格。`;
+  return {
+    label: tutorial.phase === "drag" ? "拖放 1/2" : "旋转 2/2",
+    text,
+    pieceIds: [piece.id],
+    targetCells: free ? draft.worldCells : null,
+  };
+}
+
+function updateCoach() {
+  const help = coachHelp || tutorialHelp();
+  const placement = help?.placement;
+  const piece = placement && pieces.find((p) => p.id === placement.pieceId);
+  const text = piece ? placementCopy(piece, placement) : help?.text || "";
+  coachDisplay = help;
+  elApp.classList.toggle("with-game-coach", Boolean(help));
+  elCoach.classList.toggle("hidden", !help);
+  elCoach.dataset.tone = coachHelp ? "amber" : "sage";
+  elCoachLabel.textContent = help?.label || "";
+  if (elCoachText.textContent !== text) {
+    // 把名称和旋转次数作为完整短语换行，屏幕阅读器仍读同一句话。
+    const parts = text.split(/(「[^」]+」|旋转 \d+ 次)/g);
+    elCoachText.replaceChildren(...parts.map((part, i) => {
+      if (i % 2 === 0) return part;
+      const span = document.createElement("span");
+      span.textContent = part;
+      return span;
+    }));
+  }
+  btnCoachDismiss.textContent = tutorial ? "跳过" : "收起";
+  btnCoachDismiss.setAttribute("aria-label", tutorial ? "跳过首关引导" : "收起收纳提示");
+  elHintButtonLabel.textContent = ["rule", "clue", "drop", "move"].includes(help?.kind) ? "看位置" : "提示";
+  btnRotate.classList.toggle("coach-rotate", tutorial?.phase === "rotate" && selectedId === tutorial.pieceId);
+}
+
+function clearMoveHelp() {
+  coachHelp = null;
+  rejectedDrop = null;
+}
+
+function explainRejectedDrop(piece, issue) {
+  if (coachHelp && coachHelp.kind !== "drop") return;
+  const count = rejectedDrop?.id === piece.id ? rejectedDrop.count + 1 : 1;
+  rejectedDrop = { id: piece.id, count };
+  if (count < 2) return;
+
+  const related = issue.piece;
+  const text = issue.kind === "edge"
+    ? "伸出箱沿了，移进格子再松手。"
+    : issue.kind === "blocked"
+      ? "亮格里有固定物件，换个空位试试。"
+      : `已经放了「${related.name}」，换个空位吧。`;
+  coachHelp = {
+    kind: "drop", label: "放不进去", text,
+    pieceIds: related ? [related.id] : [piece.id],
+    markedCells: issue.cell ? [[issue.cell.x, issue.cell.y]] : null,
+  };
+}
+
+function findRuleConflict() {
+  for (const rule of level.rules || []) {
+    const result = evaluateRuleWithCells(rule);
+    if (result.status === "warn") return { rule, ...result };
+  }
+  return null;
+}
+
+function explainRuleConflict(conflict, full) {
+  const { rule, cellsB } = conflict;
+  coachHelp = {
+    kind: "rule", label: "小叮嘱",
+    text: `${full ? "箱子装满了。" : "看看亮起的两处。"}${rule.text.split("：").at(-1)}。`,
+    pieceIds: [rule.a, rule.b],
+    markedCells: rule.type === "near_blocked" ? cellsB : null,
+  };
+}
+
+function nextReferenceHint(conflict) {
+  const candidates = pieces.filter((p) => {
+    const { x, y, rot } = p.solution;
+    return !p.placed || p.gridX !== x || p.gridY !== y || !areShapesEquivalent(p.cells, p.rot, rot);
+  });
+  const involved = candidates.filter((p) => p.id === conflict?.rule.a || p.id === conflict?.rule.b);
+  const pool = involved.length ? involved : candidates;
+  const selected = pool.find((p) => p.id === selectedId);
+  const ordered = selected ? [selected, ...pool.filter((p) => p !== selected)] : pool;
+  let blocker = null;
+
+  for (const piece of ordered) {
+    const placement = referencePlacement(piece);
+    const issue = getPlacementIssue(piece.id, placement.x, placement.y, placement.cells);
+    if (issue) {
+      blocker ??= issue.piece;
+      continue;
+    }
+    if (piece.placed && turnsToMatch(piece, placement)) {
+      blocker ??= piece;
+      continue;
+    }
+    const breaksRule = (level.rules || []).some((rule) =>
+      (rule.a === piece.id || rule.b === piece.id) && evaluateRuleWithCells(rule, placement).status === "warn"
+    );
+    if (!breaksRule) return { piece, placement };
+  }
+
+  return { piece: blocker || ordered.find((p) => p.placed) || candidates.find((p) => p.placed), placement: null };
+}
+
 function showHint() {
   if (levelWon) return;
-  let target = pieces.find(
-    (p) =>
-      !p.placed ||
-      p.gridX !== p.solution.x ||
-      p.gridY !== p.solution.y ||
-      !areShapesEquivalent(p.cells, p.rot, p.solution.rot)
-  );
-  if (!target) target = pieces[0];
-  const sol = target.solution;
-  const cells = rotateCells(target.cells, sol.rot);
-  hintTarget = {
-    pieceId: target.id,
-    cells,
-    x: sol.x,
-    y: sol.y,
-    until: time + 4.5,
-  };
-  selectedId = target.id;
+  const conflict = findRuleConflict();
+  if (!coachHelp) {
+    if (conflict) {
+      explainRuleConflict(conflict, pieces.every((p) => p.placed));
+    } else {
+      const piece = pieces.find((p) => !p.placed && p.id === selectedId) || pieces.find((p) => !p.placed);
+      if (!piece) return;
+      selectedId = piece.id;
+      coachHelp = { kind: "clue", label: "找找形状", text: `试试「${piece.name}」。点「看位置」找空位。`, pieceIds: [piece.id] };
+    }
+  } else {
+    const { piece, placement } = nextReferenceHint(conflict);
+    if (!piece) return;
+    selectedId = piece.id;
+    if (placement) {
+      coachHelp = { kind: "placement", label: "试试这里", pieceIds: [piece.id], placement };
+      vfx.onHint(placement.worldCells, layout.boardRect, layout.cellSize, piece.accent);
+    } else {
+      coachHelp = { kind: "move", label: "腾个位置", text: `先把「${piece.name}」拖回托盘，空出一个位置。`, pieceIds: [piece.id] };
+    }
+  }
   hintsUsed++;
   audio.playHint();
   haptics.pickup();
-  const worldHintCells = cells.map(([cx, cy]) => [sol.x + cx, sol.y + cy]);
-  vfx.onHint(worldHintCells, layout.boardRect, layout.cellSize, target.accent);
   updateHud();
 }
 
@@ -822,7 +1044,9 @@ canvas.addEventListener("pointerdown", (e) => {
   if (e.button === 2) return;
   if (levelWon || drag) return;
   const pt = getCanvasPoint(e);
-  const hit = hitTestPiece(pt.x, pt.y);
+  const isTouch = e.pointerType === "touch";
+  const grab = hitTestPiece(pt.x, pt.y, isTouch);
+  const hit = grab?.piece;
   if (!hit) {
     const br = layout.boardRect;
     if (pt.x >= br.x && pt.x <= br.x + br.w && pt.y >= br.y && pt.y <= br.y + br.h) {
@@ -856,9 +1080,8 @@ canvas.addEventListener("pointerdown", (e) => {
     canvas.setPointerCapture(e.pointerId);
   } catch {}
   const { x, y, s } = getPieceRenderParams(hit);
-  const relX = (pt.x - x) / s;
-  const relY = (pt.y - y) / s;
-  const isTouch = e.pointerType === "touch";
+  const relX = (grab.x - x) / s;
+  const relY = (grab.y - y) / s;
 
   selectedId = hit.id;
   drag = {
@@ -938,14 +1161,14 @@ canvas.addEventListener("pointermove", (e) => {
     }
     return;
   }
-  const hit = hitTestPiece(pt.x, pt.y);
+  const hit = hitTestPiece(pt.x, pt.y)?.piece;
   hoveredId = hit ? hit.id : null;
   canvas.style.cursor = hit ? "grab" : "default";
 });
 
-function finishDrag(e) {
-  if (!drag) return;
-  if (e && e.pointerId !== undefined && e.pointerId !== drag.pointerId) return;
+function finishDrag(event) {
+  if (!drag || (event?.pointerId !== undefined && event.pointerId !== drag.pointerId)) return;
+  const canceled = event?.type === "pointercancel";
   const p = pieces.find((item) => item.id === drag.pieceId);
   const wasMoved = drag.moved;
   const eff = getEffectiveDragPointer(drag);
@@ -963,6 +1186,10 @@ function finishDrag(e) {
 
   if (!wasMoved) {
     vfx.onDragEnd(p.id);
+    if (canceled) {
+      lastClick = { id: null, time: 0 };
+      return;
+    }
     const now = performance.now();
     if (lastClick.id === p.id && now - lastClick.time < DOUBLE_CLICK_MS) {
       rotatePiece(p.id);
@@ -973,11 +1200,14 @@ function finishDrag(e) {
     return;
   }
 
+  lastClick = { id: null, time: 0 };
+
   const drawX = eff.x - relX * layout.cellSize;
   const drawY = eff.y - relY * layout.cellSize;
   const gx = Math.round((drawX - layout.boardRect.x) / layout.cellSize);
   const gy = Math.round((drawY - layout.boardRect.y) / layout.cellSize);
   const cells = rotateCells(p.cells, p.rot);
+  const shape = getShapeSize(cells);
 
   const br = layout.boardRect;
   const nearBoard =
@@ -985,12 +1215,20 @@ function finishDrag(e) {
     eff.x <= br.x + br.w + layout.cellSize * 0.85 &&
     eff.y >= br.y - layout.cellSize * 0.85 &&
     eff.y <= br.y + br.h + layout.cellSize * 0.85;
+  const issue = nearBoard && !canceled ? getPlacementIssue(p.id, gx, gy, cells) : null;
 
-  if (nearBoard && canPlace(p.id, gx, gy, cells)) {
+  if (canceled) {
+    p.rot = origRot;
+    arrangeTrayPieces();
+    vfx.onDragEnd(p.id);
+    updateCoach();
+  } else if (nearBoard && !issue) {
     pushUndo();
     p.placed = true;
     p.gridX = gx;
     p.gridY = gy;
+    clearMoveHelp();
+    if (!origPlaced) advanceTutorialAfterDrop(p);
     moveCount++;
     setStoryText(level.intro);
     hoveredId = null;
@@ -1000,15 +1238,15 @@ function finishDrag(e) {
     haptics.place();
     const worldCells = cells.map(([cx, cy]) => [gx + cx, gy + cy]);
     vfx.onPiecePlaced(p.id, worldCells, br, layout.cellSize, p.accent, ratio);
-    if (hintTarget && hintTarget.pieceId === p.id && gx === hintTarget.x && gy === hintTarget.y) {
-      hintTarget = null;
-    }
     updateHud();
     checkWin();
   } else if (!nearBoard) {
     if (origPlaced) {
       pushUndo();
       p.placed = false;
+      const freedHintSpace = coachHelp?.kind === "move" && coachHelp.pieceIds.includes(p.id);
+      clearMoveHelp();
+      if (freedHintSpace) coachHelp = { kind: "clue", label: "接着整理", text: "空位让出来了。点「看位置」看看下一件。" };
       moveCount++;
       setStoryText(level.intro);
       audio.playUndo();
@@ -1034,8 +1272,17 @@ function finishDrag(e) {
     arrangeTrayPieces();
     vfx.onDragEnd(p.id);
     vfx.onPieceInvalid(p.id, eff.x, eff.y);
+    explainRejectedDrop(p, issue);
     updateHud();
   }
+
+  const { cx, cy } = getPieceVisualCenter(p);
+  vfx.easePieceTo(
+    p.id,
+    drawX + shape.w * layout.cellSize / 2 - cx,
+    drawY + shape.h * layout.cellSize / 2 - cy,
+    layout.cellSize / getPieceRenderParams(p).s
+  );
 }
 
 canvas.addEventListener("pointerup", finishDrag);
@@ -1046,7 +1293,7 @@ canvas.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   if (levelWon) return;
   const pt = getCanvasPoint(e);
-  const hit = hitTestPiece(pt.x, pt.y);
+  const hit = hitTestPiece(pt.x, pt.y)?.piece;
   if (hit) {
     selectedId = hit.id;
     rotatePiece(hit.id);
@@ -1058,6 +1305,11 @@ canvas.addEventListener("contextmenu", (e) => {
 
 // 统一返回键逻辑（供 Android 物理/手势返回键与桌面 Escape 调用）
 function handleNavigateBack() {
+  if (elSoundMenu.open) {
+    elSoundMenu.open = false;
+    elSoundMenu.querySelector("summary").focus({ preventScroll: true });
+    return true;
+  }
   // 1. 若正在从明信片册回看某章明信片，关闭明信片并回到拾光手册
   if (elWinOverlay.classList.contains("visible") && postcardReadbackChapterIdx !== null) {
     postcardReadbackChapterIdx = null;
@@ -1098,7 +1350,7 @@ window.addEventListener("keydown", (e) => {
     if (handleNavigateBack()) e.preventDefault();
     return;
   }
-  if (elTitleOverlay.classList.contains("visible") || elChaptersOverlay.classList.contains("visible")) return;
+  if (activeScreen !== elApp || elSoundMenu.open) return;
   if (e.key === "r" || e.key === "R") {
     if (selectedId) rotatePiece(selectedId);
   } else if (e.key === "z" || e.key === "Z") {
@@ -1114,6 +1366,9 @@ function doUndo() {
   for (const s of snap) {
     const p = pieces.find((item) => item.id === s.id);
     if (p) {
+      if (p.placed !== s.placed || p.gridX !== s.gridX || p.gridY !== s.gridY || p.rot !== s.rot) {
+        vfx.clearPieceMotion(p.id);
+      }
       p.placed = s.placed;
       p.gridX = s.gridX;
       p.gridY = s.gridY;
@@ -1122,9 +1377,16 @@ function doUndo() {
   }
   audio.playUndo();
   haptics.pickup();
+  clearMoveHelp();
+  if (tutorial && !pieces.some((p) => p.placed)) tutorial = { phase: "drag", pieceId: "onigiri" };
   setStoryText(level.intro);
   arrangeTrayPieces();
   updateHud();
+  const conflict = pieces.every((p) => p.placed) && findRuleConflict();
+  if (conflict) {
+    explainRuleConflict(conflict, true);
+    updateCoach();
+  }
 }
 
 // ================= 拾光手册（章节目录 / 时光明信片册 / 拾光小物图鉴） =================
@@ -1135,6 +1397,7 @@ function switchHandbookTab(tabName) {
     const isAct = btn.dataset.tab === tabName;
     btn.classList.toggle("active", isAct);
     btn.setAttribute("aria-selected", isAct ? "true" : "false");
+    btn.tabIndex = isAct ? 0 : -1;
   }
   for (const [k, panel] of Object.entries(elTabPanels)) {
     if (panel) panel.classList.toggle("hidden", k !== tabName);
@@ -1147,14 +1410,29 @@ function switchHandbookTab(tabName) {
   } else if (tabName === "compendium") {
     renderCompendiumTab();
   }
+  elTabPanels[tabName].scrollTop = 0;
+}
+
+function updateCollectionProgress(count, total, label) {
+  elChaptersProgress.textContent = label;
+  elCollectionProgress.max = total;
+  elCollectionProgress.value = count;
+}
+
+function enterStoryChapter(index) {
+  elTitleOverlay.classList.remove("visible");
+  elChaptersOverlay.classList.remove("visible");
+  elChaptersOverlay.setAttribute("aria-hidden", "true");
+  loadLevel(index);
 }
 
 function renderChaptersTab() {
   const doneCount = getCompletedStoryCount();
   const noHintCount = LEVELS.filter((lvl) => progress.stats[lvl.id]?.noHint).length;
   const streak = computeDailyStreak(progress.daily);
-  const streakText = streak > 0 ? ` · ✿ 每日打卡连续 ${streak} 天` : "";
-  elChaptersProgress.textContent = `已收集 ${doneCount} / ${LEVELS.length} 枚章节印章 · ⭐ 零提示 ${noHintCount} 枚${streakText}`;
+  const streakText = streak > 0 ? ` · 连续打卡 ${streak} 天` : "";
+  const hintText = noHintCount > 0 ? ` · 零提示 ${noHintCount} 章` : "";
+  updateCollectionProgress(doneCount, LEVELS.length, `已完成 ${doneCount} / ${LEVELS.length} 章${hintText}${streakText}`);
 
   // 顶部每日一箱 & 随心禅模式入口卡
   if (elSpecialModesRow) {
@@ -1208,30 +1486,23 @@ function renderChaptersTab() {
     const st = progress.stats[lvl.id];
     const statText = st && st.bestMoves ? ` · 最佳 ${st.bestMoves} 步` : "";
     const isCurrent = !level.isGenerated && idx === levelIndex;
-    const badgeHtml = isDone
-      ? `<span class="chapter-badge${st && st.noHint ? " gold" : ""}">${
-          st && st.noHint ? "⭐ 零提示" : "✓ 完成"
-        }</span>`
-      : `<span class="chapter-badge">✓ 完成</span>`;
+    const badgeLabel = isCurrent ? "当前" : isDone ? (st?.noHint ? "零提示" : "已完成") : "";
 
     const item = document.createElement("button");
     item.className = `chapter-item${isDone ? " done" : ""}${isCurrent ? " active" : ""}`;
     item.innerHTML = `
-      <div class="chapter-ico">${lvl.emoji}</div>
+      <div class="chapter-ico${lvl.id === LEVELS[0].id ? " bento-thumb" : ""}" aria-hidden="true">${lvl.id === LEVELS[0].id ? "" : lvl.emoji}</div>
       <div class="chapter-meta">
-        <strong>${lvl.chapter} · ${lvl.title}</strong>
-        <span>${lvl.cols}×${lvl.rows} 格 · ${lvl.pieces.length} 件物件${statText}</span>
+        <strong>${lvl.title}</strong>
+        <span>${lvl.chapter} · ${lvl.pieces.length} 件${statText}</span>
       </div>
-      ${badgeHtml}
+      ${badgeLabel ? `<span class="chapter-badge visible${st?.noHint && !isCurrent ? " gold" : ""}">${badgeLabel}</span>` : '<span class="chapter-arrow" aria-hidden="true">›</span>'}
     `;
     item.addEventListener("click", () => {
       audio.ensure();
       audio.playPickup();
       haptics.pickup();
-      elTitleOverlay.classList.remove("visible");
-      elChaptersOverlay.classList.remove("visible");
-      elChaptersOverlay.setAttribute("aria-hidden", "true");
-      loadLevel(idx);
+      enterStoryChapter(idx);
     });
     elChaptersGrid.appendChild(item);
   });
@@ -1239,61 +1510,45 @@ function renderChaptersTab() {
 
 function renderPostcardsTab() {
   const doneCount = getCompletedStoryCount();
-  elChaptersProgress.textContent = `已珍藏 ${doneCount} / ${LEVELS.length} 张四季时光明信片（点击已解锁卡片可随时重温故事）`;
+  updateCollectionProgress(doneCount, LEVELS.length, `已收藏 ${doneCount} / ${LEVELS.length} 张明信片`);
+  elEmptyPostcards.classList.toggle("hidden", doneCount > 0);
   elPostcardsGrid.innerHTML = "";
 
   LEVELS.forEach((lvl, idx) => {
     const isDone = Boolean(progress.completed[lvl.id]);
+    if (!isDone) return;
     const st = progress.stats[lvl.id];
     const card = document.createElement("button");
-    card.className = `mini-postcard${isDone ? "" : " locked"}`;
-
-    if (isDone) {
-      const badge = st && st.noHint ? "⭐ 零提示印章" : "✓ 已盖章";
-      const best = st && st.bestMoves ? `最佳 ${st.bestMoves} 步` : "";
-      card.innerHTML = `
+    card.className = "mini-postcard";
+    const best = st?.bestMoves ? ` · 最佳 ${st.bestMoves} 步` : "";
+    card.innerHTML = `
+        <span class="mini-postcard-art${lvl.id === LEVELS[0].id ? " bento-thumb" : ""}" aria-hidden="true">${lvl.id === LEVELS[0].id ? "" : lvl.emoji}</span>
         <div class="mini-postcard-top">
-          <span class="mini-postcard-title"><span>${lvl.emoji}</span><span>${lvl.winTitle}</span></span>
+          <span class="mini-postcard-title">${lvl.winTitle}</span>
           <span class="mini-postcard-stamp">${lvl.date}</span>
         </div>
         <p class="mini-postcard-excerpt">${lvl.winStory}</p>
         <div class="mini-postcard-foot">
-          <span>${lvl.chapter} · ${lvl.title} ${best ? `(${best})` : ""}</span>
-          <span class="mini-postcard-link">${badge} · 翻阅 →</span>
+          <span>${lvl.chapter}${best}</span>
+          <span class="mini-postcard-link">翻阅 →</span>
         </div>
-      `;
-      card.addEventListener("click", () => {
-        audio.ensure();
-        audio.playPickup();
-        haptics.pickup();
-        postcardReadbackChapterIdx = idx;
-        elChaptersOverlay.classList.remove("visible");
-        elChaptersOverlay.setAttribute("aria-hidden", "true");
-        const stInfo = progress.stats[lvl.id] || {};
-        const badgeText = stInfo.noHint ? " · ⭐ 零提示印章" : "";
-        const bestText = stInfo.bestMoves ? `最佳记录：${stInfo.bestMoves} 步` : "已完成收纳";
-        populatePostcardModal(lvl, {
-          statsText: `${lvl.chapter}纪念 · ${bestText}${badgeText}`,
-          stampText: "时光珍藏",
-          ghostText: "← 返回明信片册",
-          primaryText: "重温这一章 →",
-        });
+    `;
+    card.addEventListener("click", () => {
+      audio.ensure();
+      audio.playPickup();
+      haptics.pickup();
+      postcardReadbackChapterIdx = idx;
+      elChaptersOverlay.classList.remove("visible");
+      elChaptersOverlay.setAttribute("aria-hidden", "true");
+      const badgeText = st?.noHint ? " · ⭐ 零提示印章" : "";
+      const bestText = st?.bestMoves ? `最佳记录：${st.bestMoves} 步` : "已完成收纳";
+      populatePostcardModal(lvl, {
+        statsText: `${lvl.chapter}纪念 · ${bestText}${badgeText}`,
+        stampText: "时光珍藏",
+        ghostText: "← 返回明信片册",
+        primaryText: "重温这一章 →",
       });
-    } else {
-      card.disabled = true;
-      card.innerHTML = `
-        <div class="mini-postcard-top">
-          <span class="mini-postcard-title"><span>✉️</span><span>${lvl.chapter} · 待寄出的明信片</span></span>
-          <span class="mini-postcard-stamp">${lvl.date}</span>
-        </div>
-        <p class="mini-postcard-excerpt">整理完「${lvl.title}」后，就能拆开这段温暖的小日子故事啦。</p>
-        <div class="mini-postcard-foot">
-          <span>尚未解锁</span>
-          <span>🔒</span>
-        </div>
-      `;
-    }
-
+    });
     elPostcardsGrid.appendChild(card);
   });
 }
@@ -1302,64 +1557,70 @@ function renderCompendiumTab() {
   let totalItems = 0;
   let unlockedItems = 0;
   elCompendiumGrid.innerHTML = "";
+  elCompendiumPending.innerHTML = "";
 
-  for (const lvl of LEVELS) {
-    const isUnlocked = Boolean(progress.completed[lvl.id]);
+  LEVELS.forEach((lvl, index) => {
+    totalItems += lvl.pieces.length;
+    if (!progress.completed[lvl.id]) {
+      const link = document.createElement("button");
+      link.type = "button";
+      link.className = "compendium-chapter";
+      link.innerHTML = `<span>${lvl.title}</span><small>${lvl.pieces.length} 件 <span aria-hidden="true">›</span></small>`;
+      link.addEventListener("click", () => {
+        audio.ensure();
+        audio.playPickup();
+        haptics.pickup();
+        enterStoryChapter(index);
+      });
+      elCompendiumPending.appendChild(link);
+      return;
+    }
+    unlockedItems += lvl.pieces.length;
     for (const p of lvl.pieces) {
-      totalItems++;
-      if (isUnlocked) unlockedItems++;
-
       const card = document.createElement("div");
-      card.className = `compendium-item${isUnlocked ? "" : " locked"}`;
+      card.className = "compendium-item";
 
       const thumbWrap = document.createElement("div");
       thumbWrap.className = "compendium-thumb";
 
-      if (isUnlocked) {
-        const cacheKey = `${lvl.id}:${p.id}`;
-        let dataUrl = thumbnailCache.get(cacheKey);
-        if (!dataUrl) {
-          const miniCanvas = document.createElement("canvas");
-          renderPieceThumbnail(miniCanvas, p, THUMBNAIL_CSS_SIZE);
-          dataUrl = miniCanvas.toDataURL("image/png");
-          thumbnailCache.set(cacheKey, dataUrl);
-        }
-        const img = document.createElement("img");
-        img.src = dataUrl;
-        img.alt = p.name;
-        img.width = THUMBNAIL_CSS_SIZE;
-        img.height = THUMBNAIL_CSS_SIZE;
-        img.decoding = "async";
-        thumbWrap.appendChild(img);
-      } else {
-        thumbWrap.textContent = "？";
+      const cacheKey = `${lvl.id}:${p.id}`;
+      let dataUrl = thumbnailCache.get(cacheKey);
+      if (!dataUrl) {
+        const miniCanvas = document.createElement("canvas");
+        renderPieceThumbnail(miniCanvas, p, THUMBNAIL_CSS_SIZE);
+        dataUrl = miniCanvas.toDataURL("image/png");
+        thumbnailCache.set(cacheKey, dataUrl);
       }
+      const img = document.createElement("img");
+      img.src = dataUrl;
+      img.alt = p.name;
+      img.width = THUMBNAIL_CSS_SIZE;
+      img.height = THUMBNAIL_CSS_SIZE;
+      img.decoding = "async";
+      thumbWrap.appendChild(img);
 
       const info = document.createElement("div");
       info.className = "compendium-info";
       const note = KIND_NOTES[p.kind] || "妥帖安放于时光里的小小心爱之物。";
-      info.innerHTML = isUnlocked
-        ? `
+      info.innerHTML = `
           <strong>${p.name}</strong>
-          <span class="compendium-src">${lvl.emoji} ${lvl.chapter} · 占 ${p.cells.length} 格</span>
+          <span class="compendium-src">${lvl.chapter} · 占 ${p.cells.length} 格</span>
           <span class="compendium-note">${note}</span>
-        `
-        : `
-          <strong>未揭晓小物</strong>
-          <span class="compendium-src">${lvl.chapter} · ${lvl.title}</span>
-          <span class="compendium-note">通关该章节后收入图鉴</span>
-        `;
+      `;
 
       card.appendChild(thumbWrap);
       card.appendChild(info);
       elCompendiumGrid.appendChild(card);
     }
-  }
+  });
 
-  elChaptersProgress.textContent = `已收集 ${unlockedItems} / ${totalItems} 件手绘拾光小物（通关对应章节自动点亮图鉴）`;
+  elEmptyCompendium.classList.toggle("hidden", unlockedItems > 0);
+  elCompendiumPendingTitle.classList.toggle("hidden", unlockedItems === totalItems);
+  updateCollectionProgress(unlockedItems, totalItems, `已收集 ${unlockedItems} / ${totalItems} 件小物`);
 }
 
 function openChapters(initialTab = activeHandbookTab) {
+  elSoundMenu.open = false;
   syncDailyBadges();
   switchHandbookTab(initialTab || "chapters");
   elChaptersOverlay.classList.add("visible");
@@ -1375,14 +1636,37 @@ for (const tabBtn of elTabBtns) {
   });
 }
 
+elTabBtns[0].parentElement.addEventListener("keydown", (event) => {
+  const index = elTabBtns.indexOf(document.activeElement);
+  if (index < 0) return;
+  const nextIndex = {
+    ArrowLeft: (index - 1 + elTabBtns.length) % elTabBtns.length,
+    ArrowRight: (index + 1) % elTabBtns.length,
+    Home: 0,
+    End: elTabBtns.length - 1,
+  }[event.key];
+  if (nextIndex === undefined) return;
+  event.preventDefault();
+  const next = elTabBtns[nextIndex];
+  switchHandbookTab(next.dataset.tab);
+  next.focus();
+});
+
+for (const button of document.querySelectorAll("[data-browse-chapters]")) {
+  button.addEventListener("click", () => {
+    switchHandbookTab("chapters");
+    elTabBtns[0].focus();
+  });
+}
+
 function refreshTitleScreenButton() {
   const savedIdx = progress.lastLevelId
     ? Math.max(0, LEVELS.findIndex((l) => l.id === progress.lastLevelId))
     : 0;
   if (savedIdx > 0) {
-    btnStart.textContent = `继续 ${LEVELS[savedIdx].chapter} · ${LEVELS[savedIdx].title}`;
+    elStartLabel.textContent = `继续 ${LEVELS[savedIdx].chapter} · ${LEVELS[savedIdx].title}`;
   } else {
-    btnStart.textContent = "打开第一只箱子";
+    elStartLabel.textContent = "打开第一只箱子";
   }
 }
 
@@ -1446,6 +1730,10 @@ btnCloseChapters.addEventListener("click", () => {
   elChaptersOverlay.setAttribute("aria-hidden", "true");
 });
 
+document.addEventListener("pointerdown", (event) => {
+  if (elSoundMenu.open && !elSoundMenu.contains(event.target)) elSoundMenu.open = false;
+});
+
 btnBgm.addEventListener("click", () => {
   const on = audio.toggleBgm();
   progress.bgmEnabled = on;
@@ -1461,11 +1749,37 @@ btnSound.addEventListener("click", () => {
   syncAudioButtons();
 });
 
-btnRotate.addEventListener("click", () => {
+function bindDockAction(button, activate) {
+  let start = null;
+  button.addEventListener("touchstart", (event) => {
+    start = event.touches.length === 1 ? event.changedTouches[0] : null;
+  }, { passive: true });
+  button.addEventListener("touchcancel", () => { start = null; });
+  button.addEventListener("touchend", (event) => {
+    const from = start;
+    start = null;
+    const end = event.changedTouches[0];
+    if (!from || !end || event.touches.length || from.identifier !== end.identifier || button.disabled) return;
+    if (Math.hypot(end.clientX - from.clientX, end.clientY - from.clientY) > 12) return;
+    if (!button.contains(document.elementFromPoint(end.clientX, end.clientY))) return;
+    // A fresh toolbar tap may follow a drag whose touch sequence suppressed the synthesized click.
+    event.preventDefault();
+    activate();
+  }, { passive: false });
+  button.addEventListener("click", activate);
+}
+
+bindDockAction(btnRotate, () => {
   if (selectedId) rotatePiece(selectedId);
 });
-btnUndo.addEventListener("click", doUndo);
-btnHint.addEventListener("click", showHint);
+bindDockAction(btnUndo, doUndo);
+bindDockAction(btnHint, showHint);
+bindDockAction(btnCoachDismiss, () => {
+  if (tutorial) finishTutorial();
+  else coachHelp = null;
+  updateCoach();
+  if (!coachDisplay) canvas.parentElement.focus({ preventScroll: true });
+});
 btnReset.addEventListener("click", () => {
   audio.playUndo();
   haptics.pickup();
@@ -1476,6 +1790,12 @@ btnNewRandom.addEventListener("click", () => {
   audio.playPickup();
   haptics.pickup();
   startRandomMode();
+});
+
+btnWinCollection.addEventListener("click", () => {
+  elWinOverlay.classList.remove("visible");
+  elWinOverlay.setAttribute("aria-hidden", "true");
+  openChapters("postcards");
 });
 
 btnReplay.addEventListener("click", () => {
@@ -1519,19 +1839,77 @@ btnNextLevel.addEventListener("click", () => {
 
 // 画布尺寸适配
 function resizeCanvas() {
-  const rect = canvas.parentElement.getBoundingClientRect();
-  viewW = Math.max(320, Math.floor(rect.width));
-  viewH = Math.max(300, Math.floor(rect.height));
+  const stage = canvas.parentElement;
+  viewW = stage.clientWidth;
+  viewH = stage.clientHeight;
   dpr = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = viewW * dpr;
   canvas.height = viewH * dpr;
-  canvas.style.width = `${viewW}px`;
-  canvas.style.height = `${viewH}px`;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   computeLayout();
   vfx.resize(viewW, viewH, dpr);
 }
-window.addEventListener("resize", resizeCanvas);
+new ResizeObserver(resizeCanvas).observe(canvas.parentElement);
+
+function drawWorkbenchPanel(panel, title, detail, isTray = false) {
+  const { x, y, w, h } = panel;
+  const header = layout.trayRect.y - layout.trayPanel.y;
+  const textY = y + header / 2 + 1;
+  ctx.save();
+  roundRectPath(ctx, x + 1, y + 1, w - 2, h - 2, 16);
+  ctx.fillStyle = isTray ? "rgba(255, 252, 239, 0.84)" : "rgba(255, 239, 200, 0.69)";
+  ctx.strokeStyle = isTray ? "#dcbe94" : "#d4aa73";
+  ctx.lineWidth = 1.5;
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = "#563a27";
+  ctx.font = '700 13px "Noto Sans SC", "Microsoft YaHei", sans-serif';
+  ctx.textBaseline = "middle";
+  ctx.fillText(title, x + 13, textY);
+  ctx.font = '500 11px "Noto Sans SC", "Microsoft YaHei", sans-serif';
+  ctx.fillStyle = "#6f5341";
+  ctx.textAlign = "right";
+  ctx.fillText(detail, x + w - 13, textY, w - 95);
+  ctx.restore();
+}
+
+function drawTrayGuides() {
+  ctx.save();
+  ctx.strokeStyle = "rgba(151, 107, 67, 0.38)";
+  ctx.setLineDash([3, 4]);
+  ctx.fillStyle = "#6f5341";
+  ctx.font = '600 11px "Noto Sans SC", "Microsoft YaHei", sans-serif';
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "center";
+  for (const p of pieces) {
+    const cells = rotateCells(p.cells, p.rot);
+    const { w, h } = getShapeSize(cells);
+    const s = p.trayCellSize;
+    roundRectPath(ctx, p.trayX - 4, p.trayY - 4, w * s + 8, h * s + 8, 11);
+    ctx.stroke();
+    if (p.trayLabel && !p.placed && drag?.pieceId !== p.id) {
+      const { x, y, width } = p.trayLabel;
+      ctx.fillText(p.name, x, y, width);
+    }
+  }
+  ctx.restore();
+}
+
+function drawCoachCells(cells, outline, fill) {
+  if (!cells?.length) return;
+  const { boardRect: board, cellSize } = layout;
+  ctx.save();
+  ctx.strokeStyle = outline;
+  ctx.fillStyle = fill;
+  ctx.lineWidth = 2.3;
+  ctx.setLineDash([5, 4]);
+  for (const [x, y] of cells) {
+    roundRectPath(ctx, board.x + x * cellSize + 4, board.y + y * cellSize + 4, cellSize - 8, cellSize - 8, 9);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 
 // 主渲染循环
 let lastTs = performance.now();
@@ -1555,23 +1933,11 @@ function render(ts) {
   // 2. 季节主题氛围光与天气粒子层（樱花/细雨/萤火虫/秋叶热气/初雪/猫窝微尘）
   vfx.drawBackground(ctx, viewW, viewH, time);
 
-  // 3. 待收纳托盘
-  const tr = layout.trayRect;
-  ctx.save();
-  ctx.fillStyle = "rgba(255, 250, 240, 0.72)";
-  roundRectPath(ctx, tr.x, tr.y, tr.w, tr.h, 22);
-  ctx.fill();
-  ctx.strokeStyle = "#cbb597";
-  ctx.lineWidth = 2;
-  ctx.setLineDash([7, 6]);
-  roundRectPath(ctx, tr.x, tr.y, tr.w, tr.h, 22);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.fillStyle = "#8a725e";
-  ctx.font = '700 11.5px "Noto Sans SC", sans-serif';
-  ctx.textAlign = "left";
-  ctx.fillText("待收纳小物件", tr.x + 16, tr.y - 8);
-  ctx.restore();
+  const activePieceId = drag?.pieceId || hoveredId || selectedId;
+  const activePiece = pieces.find((p) => p.id === activePieceId);
+  drawWorkbenchPanel(layout.boxPanel, "收纳盘", `${level.cols} × ${level.rows}`);
+  drawWorkbenchPanel(layout.trayPanel, "待收纳", activePiece?.name || `剩余 ${pieces.length - lastPlacedCount} 件`, true);
+  drawTrayGuides();
 
   // 更新障碍互动弹跳与过关盖箱进度
   for (const k of Object.keys(decorPulse)) {
@@ -1580,33 +1946,16 @@ function render(ts) {
     }
   }
   if (levelWon && winAnim < 1) {
-    winAnim = Math.min(1, winAnim + dt * 1.25);
+    winAnim = vfx.reducedMotion ? 1 : Math.min(1, winAnim + dt * 1.18);
   }
 
   // 4. 收纳箱底光晕与手绘箱体
   vfx.drawBoardUnderlay(ctx, layout.boardRect, layout.cellSize, time);
-  drawStorageBox(ctx, level, layout.boardRect, layout.cellSize, time, decorPulse);
+  drawStorageBox(ctx, level, layout.boardRect, layout.cellSize, vfx.reducedMotion ? 0 : time, decorPulse, !levelWon);
 
-  // 5. 提示轮廓高亮
-  if (hintTarget && time < hintTarget.until) {
-    const pulse = 0.4 + Math.sin(time * 6) * 0.25;
-    const br = layout.boardRect;
-    ctx.save();
-    ctx.globalAlpha = pulse;
-    ctx.fillStyle = "#f9d66b";
-    ctx.strokeStyle = "#c98b1e";
-    ctx.lineWidth = 3;
-    ctx.setLineDash([5, 4]);
-    for (const [cx, cy] of hintTarget.cells) {
-      const rx = br.x + (hintTarget.x + cx) * layout.cellSize + 5;
-      const ry = br.y + (hintTarget.y + cy) * layout.cellSize + 5;
-      roundRectPath(ctx, rx, ry, layout.cellSize - 10, layout.cellSize - 10, 9);
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.setLineDash([]);
-    ctx.restore();
-  }
+  // 5. 保留轮廓，方便触屏玩家看清形状再操作。
+  drawCoachCells(coachDisplay?.targetCells, "#56733e", "rgba(156, 186, 104, 0.36)");
+  drawCoachCells(coachDisplay?.placement?.worldCells, "#a16b27", "rgba(244, 199, 93, 0.45)");
 
   // 6. 拖拽中的磁吸预览影（基于防遮挡抬高后的有效坐标）
   if (drag && drag.moved) {
@@ -1628,10 +1977,10 @@ function render(ts) {
       if (nearBoard) {
         const ok = canPlace(p.id, gx, gy, cells);
         ctx.save();
-        ctx.fillStyle = ok ? "rgba(127, 168, 127, 0.34)" : "rgba(224, 109, 112, 0.34)";
-        ctx.strokeStyle = ok ? "#5f8660" : "#c75154";
+        ctx.fillStyle = ok ? "rgba(107, 146, 94, 0.46)" : "rgba(206, 108, 86, 0.27)";
+        ctx.strokeStyle = ok ? "#50704a" : "#a55442";
         ctx.lineWidth = 2;
-        ctx.setLineDash([5, 4]);
+        if (!ok) ctx.setLineDash([4, 4]);
         for (const [cx, cy] of cells) {
           const rx = br.x + (gx + cx) * layout.cellSize + 3;
           const ry = br.y + (gy + cy) * layout.cellSize + 3;
@@ -1640,6 +1989,12 @@ function render(ts) {
           ctx.stroke();
         }
         ctx.setLineDash([]);
+        const [leadX, leadY] = cells[0];
+        const markX = br.x + (gx + leadX) * layout.cellSize + 9;
+        const markY = br.y + (gy + leadY) * layout.cellSize + 10;
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.font = '700 12px system-ui, sans-serif';
+        ctx.fillText(ok ? "✓" : "×", markX, markY + 5);
         ctx.restore();
       }
     }
@@ -1655,13 +2010,14 @@ function render(ts) {
     drawPiece(ctx, p, cells, x, y, s, {
       ...tf,
       selected: selectedId === p.id,
-      hintGlow: hintTarget && hintTarget.pieceId === p.id && time < hintTarget.until,
+      hintGlow: coachDisplay?.pieceIds?.includes(p.id),
       invalid: p.invalidTimer > 0,
       scale: 1,
       lifted: hoveredId === p.id && !drag,
-      time,
     });
   }
+
+  drawCoachCells(coachDisplay?.markedCells, "#a6542d", "rgba(255, 195, 111, 0.19)");
 
   // 8. 过关盖箱系丝带动画（置于顶层特效之前，让箱盖金光扫过盖面！）
   if (levelWon && winAnim > 0) {
@@ -1703,35 +2059,7 @@ function render(ts) {
         lifted: true,
         selected: true,
         scale: 1.04,
-        time,
       });
-    }
-  }
-
-  // 11. 悬停/选中物件名称标签
-  const labelTargetId = drag ? drag.pieceId : hoveredId || selectedId;
-  if (labelTargetId && !levelWon) {
-    const lp = pieces.find((item) => item.id === labelTargetId);
-    if (lp) {
-      const tagText = lp.name;
-      ctx.save();
-      ctx.font = '700 11.5px "Noto Sans SC", sans-serif';
-      const tw = ctx.measureText(tagText).width + 18;
-      const maxTx = Math.max(8, viewW - tw - 8);
-      const preferredTx = layout.trayRect.x + layout.trayRect.w - tw - 12;
-      const tx = Math.min(maxTx, Math.max(layout.trayRect.x + 8, preferredTx));
-      const ty = Math.max(6, layout.trayRect.y - 12);
-      ctx.fillStyle = "rgba(255, 250, 240, 0.96)";
-      roundRectPath(ctx, tx, ty, tw, 22, 11);
-      ctx.fill();
-      ctx.strokeStyle = "#4a3b32";
-      ctx.lineWidth = 1.6;
-      ctx.stroke();
-      ctx.fillStyle = "#4a3b32";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(tagText, tx + tw / 2, ty + 11.5);
-      ctx.restore();
     }
   }
 

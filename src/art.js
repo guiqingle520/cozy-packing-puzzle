@@ -1,5 +1,5 @@
 // 手绘卡通 / 清新治愈风 Canvas 绘制引擎（全物件专属手绘插画版）
-const INK = "#4a3b32";
+const INK = "#573b2b";
 
 let paperPatternCanvas = null;
 
@@ -69,7 +69,7 @@ export function roundRectPath(ctx, x, y, w, h, r) {
 }
 
 // 绘制收纳箱底盒与格子
-export function drawStorageBox(ctx, level, boardRect, cellSize, time, decorPulse = {}) {
+export function drawStorageBox(ctx, level, boardRect, cellSize, time, decorPulse = {}, showTag = true) {
   const { x, y, w, h } = boardRect;
   const pad = Math.max(12, cellSize * 0.24);
   const outerX = x - pad;
@@ -79,8 +79,8 @@ export function drawStorageBox(ctx, level, boardRect, cellSize, time, decorPulse
   const t = level.theme;
 
   ctx.save();
-  ctx.fillStyle = "rgba(86, 62, 42, 0.14)";
-  roundRectPath(ctx, outerX + 5, outerY + 9, outerW, outerH, 24);
+  ctx.fillStyle = "rgba(133, 81, 32, 0.21)";
+  roundRectPath(ctx, outerX + 3, outerY + 7, outerW, outerH, 24);
   ctx.fill();
 
   ctx.fillStyle = t.boxBg;
@@ -101,7 +101,7 @@ export function drawStorageBox(ctx, level, boardRect, cellSize, time, decorPulse
   ctx.restore();
 
   ctx.strokeStyle = INK;
-  ctx.lineWidth = 3;
+  ctx.lineWidth = 3.4;
   roundRectPath(ctx, outerX, outerY, outerW, outerH, 22);
   ctx.stroke();
 
@@ -112,21 +112,23 @@ export function drawStorageBox(ctx, level, boardRect, cellSize, time, decorPulse
   ctx.stroke();
   ctx.setLineDash([]);
 
-  const tagW = Math.min(134, outerW * 0.46);
-  const tagH = 22;
-  const tagX = outerX + (outerW - tagW) / 2;
-  const tagY = outerY - 12;
-  ctx.fillStyle = t.ribbon;
-  roundRectPath(ctx, tagX, tagY, tagW, tagH, 8);
-  ctx.fill();
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = "#fffaf2";
-  ctx.font = '700 11px "Noto Sans SC", sans-serif';
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(t.label, tagX + tagW / 2, tagY + tagH / 2 + 0.5);
+  if (showTag) {
+    const tagW = Math.min(134, outerW * 0.46);
+    const tagH = 22;
+    const tagX = outerX + (outerW - tagW) / 2;
+    const tagY = outerY - 12;
+    ctx.fillStyle = t.ribbon;
+    roundRectPath(ctx, tagX, tagY, tagW, tagH, 8);
+    ctx.fill();
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#fffaf2";
+    ctx.font = '700 11px "Noto Sans SC", sans-serif';
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(t.label, tagX + tagW / 2, tagY + tagH / 2 + 0.5, tagW - 6);
+  }
 
   ctx.fillStyle = t.cellBg;
   roundRectPath(ctx, x - 4, y - 4, w + 8, h + 8, 14);
@@ -148,12 +150,12 @@ export function drawStorageBox(ctx, level, boardRect, cellSize, time, decorPulse
       if (!isBlocked) {
         ctx.fillStyle =
           (r + c) % 2 === 0 ? "rgba(255,255,255,0.42)" : "rgba(220,198,166,0.16)";
-        roundRectPath(ctx, cx + 3, cy + 3, cellSize - 6, cellSize - 6, 8);
+        roundRectPath(ctx, cx + 3, cy + 3, cellSize - 6, cellSize - 6, 10);
         ctx.fill();
         ctx.strokeStyle = t.cellStroke;
         ctx.lineWidth = 1.4;
         ctx.setLineDash([4, 4]);
-        roundRectPath(ctx, cx + 4, cy + 4, cellSize - 8, cellSize - 8, 7);
+        roundRectPath(ctx, cx + 4, cy + 4, cellSize - 8, cellSize - 8, 9);
         ctx.stroke();
         ctx.setLineDash([]);
       }
@@ -386,7 +388,6 @@ export function drawPiece(ctx, piece, cells, originX, originY, cellSize, opts = 
     hintGlow = false,
     invalid = false,
     alpha = 1,
-    time = 0,
   } = opts;
 
   if (!cells.length) return;
@@ -474,7 +475,7 @@ export function drawPiece(ctx, piece, cells, originX, originY, cellSize, opts = 
 
   // 外边界手绘深棕描边
   ctx.strokeStyle = selected ? "#d46b57" : hintGlow ? "#d99b26" : INK;
-  ctx.lineWidth = selected ? 3.2 : lifted ? 2.8 : 2.3;
+  ctx.lineWidth = selected || hintGlow ? 3.2 : lifted ? 2.8 : 2.3;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.beginPath();
@@ -615,7 +616,7 @@ function drawPieceDoodle(ctx, piece, cells, originX, originY, s) {
   // 2. 主格中心精致生活插画
   const mx = originX + (bestCell[0] + 0.5) * s;
   const my = originY + (bestCell[1] + 0.5) * s;
-  const r = s * 0.34;
+  const r = s * 0.39;
 
   ctx.save();
   ctx.strokeStyle = INK;
@@ -982,10 +983,22 @@ function drawPieceDoodle(ctx, piece, cells, originX, originY, s) {
     ctx.fillStyle = "#485946";
     roundRectPath(ctx, mx - r * 0.42, my + r * 0.14, r * 0.84, r * 0.62, 4);
     ctx.fill();
-    ctx.fillStyle = "#e06d70";
+    ctx.fillStyle = "#e48b79";
     ctx.beginPath();
-    ctx.arc(mx, my - r * 0.18, r * 0.14, 0, Math.PI * 2);
+    ctx.ellipse(mx - r * 0.34, my + r * 0.04, r * 0.13, r * 0.08, 0, 0, Math.PI * 2);
+    ctx.moveTo(mx + r * 0.47, my + r * 0.04);
+    ctx.ellipse(mx + r * 0.34, my + r * 0.04, r * 0.13, r * 0.08, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = INK;
+    ctx.beginPath();
+    ctx.arc(mx - r * 0.18, my - r * 0.11, r * 0.062, 0, Math.PI * 2);
+    ctx.moveTo(mx + r * 0.242, my - r * 0.11);
+    ctx.arc(mx + r * 0.18, my - r * 0.11, r * 0.062, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = Math.max(0.75, r * 0.074);
+    ctx.beginPath();
+    ctx.arc(mx, my - r * 0.025, r * 0.08, 0, Math.PI);
+    ctx.stroke();
   } else if (k === "sandwich") {
     ctx.fillStyle = "#fff8ee";
     ctx.beginPath();
@@ -1695,33 +1708,50 @@ export function drawClosingRibbon(ctx, level, boardRect, cellSize, p) {
   const outerH = h + pad * 2;
   const ribbonColor = level.theme.ribbon || "#eb9d7f";
 
-  const lidP = Math.min(1, p * 1.8);
-  const bowP = Math.max(0, Math.min(1, (p - 0.35) / 0.65));
+  const lidP = Math.min(1, p / 0.48);
+  const lidEase = 1 - (1 - lidP) ** 3;
+  const wrapP = Math.max(0, Math.min(1, (p - 0.23) / 0.46));
+  const bowP = Math.max(0, Math.min(1, (p - 0.61) / 0.39));
 
   ctx.save();
-  ctx.globalAlpha = lidP * 0.36;
-  ctx.fillStyle = "#fffaf0";
   roundRectPath(ctx, outerX, outerY, outerW, outerH, 22);
+  ctx.clip();
+  ctx.globalAlpha = lidEase * 0.9;
+  ctx.fillStyle = level.theme.boxBg;
+  roundRectPath(ctx, outerX, outerY, outerW, Math.max(1, outerH * lidEase), 22);
   ctx.fill();
 
-  ctx.globalAlpha = Math.min(1, lidP * 1.2);
+  const lidLight = ctx.createLinearGradient(outerX, outerY, outerX + outerW, outerY + outerH);
+  lidLight.addColorStop(0, "rgba(255, 250, 228, .75)");
+  lidLight.addColorStop(1, "rgba(255, 250, 228, .08)");
+  ctx.fillStyle = lidLight;
+  roundRectPath(ctx, outerX, outerY, outerW, Math.max(1, outerH * lidEase), 22);
+  ctx.fill();
+
+  ctx.strokeStyle = level.theme.boxBorder;
+  ctx.lineWidth = 2;
+  roundRectPath(ctx, outerX, outerY, outerW, outerH, 22);
+  ctx.stroke();
+
+  ctx.globalAlpha = 1;
   ctx.fillStyle = ribbonColor;
   const rw = Math.max(18, cellSize * 0.34);
-  const hLen = outerW * lidP;
-  const vLen = outerH * lidP;
+  const hLen = outerW * wrapP;
+  const vLen = outerH * wrapP;
   ctx.fillRect(outerX, outerY + outerH / 2 - rw / 2, hLen, rw);
   ctx.fillRect(outerX + outerW / 2 - rw / 2, outerY, rw, vLen);
-  ctx.strokeStyle = INK;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(outerX, outerY + outerH / 2 - rw / 2, hLen, rw);
-  ctx.strokeRect(outerX + outerW / 2 - rw / 2, outerY, rw, vLen);
+  ctx.fillStyle = "rgba(255, 249, 223, 0.55)";
+  ctx.fillRect(outerX, outerY + outerH / 2 - rw * 0.32, hLen, 1.5);
+  ctx.fillRect(outerX + outerW / 2 - rw * 0.32, outerY, 1.5, vLen);
 
   if (bowP > 0) {
-    const scale = 0.2 + Math.sin(bowP * Math.PI * 0.65) * 0.9;
+    const scale = 1 - (1 - bowP) ** 3 + Math.sin(bowP * Math.PI) * 0.27;
     const cx = outerX + outerW / 2;
     const cy = outerY + outerH / 2;
     ctx.translate(cx, cy);
     ctx.scale(scale, scale);
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.5;
     ctx.fillStyle = ribbonColor;
     ctx.beginPath();
     ctx.ellipse(-rw * 0.9, 0, rw * 0.85, rw * 0.56, -0.25, 0, Math.PI * 2);

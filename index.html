@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#fbf4e6" />
+  <meta name="theme-color" content="#fff1d2" />
   <title>拾光收纳箱 · Cozy Pack</title>
   <link
     rel="icon"
@@ -32,40 +32,51 @@
   <div id="app">
     <!-- 顶部栏 -->
     <header class="top-bar">
-      <div class="brand" id="brand-home" role="button" tabindex="0" title="回到封面">
-        <span class="brand-icon" aria-hidden="true">🧳</span>
-        <div class="brand-text">
-          <h1>拾光收纳箱</h1>
-          <p id="scene-subtitle">第一章 · 早安便当盒</p>
-        </div>
-      </div>
+      <button class="brand" id="brand-home" type="button" title="回到封面" aria-label="回到封面">
+        <span class="brand-icon" aria-hidden="true"></span>
+        <span>拾光收纳箱</span>
+      </button>
 
-      <div class="top-actions">
-        <div class="progress-pill" id="progress-pill" title="已放入物件">
-          <span class="dot"></span>
-          <span id="placed-count">0 / 4</span>
-        </div>
-        <button id="btn-daily" class="icon-btn" title="每日一箱" aria-label="每日一箱">📅</button>
-        <button id="btn-chapters" class="icon-btn" title="拾光手册（章节 / 明信片 / 图鉴）" aria-label="拾光手册">📖</button>
-        <button id="btn-bgm" class="icon-btn" title="八音盒与场景白噪音开关" aria-label="背景音乐开关">🎵</button>
-        <button id="btn-sound" class="icon-btn" title="交互音效开关" aria-label="音效开关">🔊</button>
-      </div>
+      <nav class="top-actions" aria-label="游戏导航">
+        <button id="btn-daily" class="icon-btn nav-btn" type="button"><span aria-hidden="true">◷</span>每日一箱</button>
+        <button id="btn-chapters" class="icon-btn nav-btn" type="button"><span aria-hidden="true">▤</span>拾光手册</button>
+        <details class="sound-menu" id="sound-menu">
+          <summary class="icon-btn nav-btn"><span aria-hidden="true">♪</span>声音</summary>
+          <div class="sound-menu-panel" aria-label="声音设置">
+            <button id="btn-bgm" class="sound-setting" type="button" aria-pressed="true">背景音乐 <span class="sound-state" aria-hidden="true"></span></button>
+            <button id="btn-sound" class="sound-setting" type="button" aria-pressed="true">交互音效 <span class="sound-state" aria-hidden="true"></span></button>
+          </div>
+        </details>
+      </nav>
     </header>
 
-    <!-- 温馨开头便签 -->
-    <section class="story-strip" id="story-strip">
-      <span class="tape" aria-hidden="true"></span>
-      <p id="story-intro">把清晨的温柔一一放进便当盒里吧。</p>
+    <section class="scene-header" aria-labelledby="scene-subtitle">
+      <div class="scene-copy">
+        <p id="scene-chapter">第一章</p>
+        <h1 id="scene-subtitle">早安便当盒</h1>
+        <p class="story-strip" id="story-strip"><span id="story-intro"></span></p>
+      </div>
+      <div class="progress-pill" id="progress-pill">
+        <div class="progress-label"><span>收纳进度</span><span id="placed-count">0 / 4</span></div>
+        <div class="progress-track" id="progress-track" role="progressbar" aria-label="收纳进度" aria-valuemin="0" aria-valuemax="4" aria-valuenow="0"><span></span></div>
+      </div>
     </section>
+
+    <aside class="game-coach hidden" id="game-coach" aria-label="收纳帮助">
+      <span class="coach-label" id="coach-label"></span>
+      <p id="coach-text" role="status"></p>
+      <button id="btn-coach-dismiss" type="button" class="coach-dismiss">跳过</button>
+    </aside>
 
     <!-- 生活小叮嘱规则条（软规则提示） -->
     <div class="rules-bar" id="rules-bar" aria-live="polite"></div>
 
     <!-- 主游戏画布区域 -->
-    <main class="stage-wrap">
+    <main class="stage-wrap" aria-label="收纳工作台" tabindex="-1" data-screen-focus>
       <canvas id="game-canvas" aria-label="拾光收纳箱游戏画布"></canvas>
+    </main>
 
-      <!-- 底部/悬浮工具栏 -->
+    <div class="workbench-footer">
       <div class="tool-dock" role="toolbar" aria-label="操作工具栏">
         <button id="btn-rotate" class="dock-btn" title="旋转选中物件 (R / 右键)">
           <span class="btn-ico">↻</span>
@@ -75,9 +86,9 @@
           <span class="btn-ico">↶</span>
           <span class="btn-lbl">撤销</span>
         </button>
-        <button id="btn-hint" class="dock-btn dock-hint" title="轻轻提示一个位置 (H)">
+        <button id="btn-hint" class="dock-btn dock-hint" title="获取收纳提示 (H)">
           <span class="btn-ico">💡</span>
-          <span class="btn-lbl">提示</span>
+          <span class="btn-lbl" id="hint-button-label">提示</span>
         </button>
         <button id="btn-reset" class="dock-btn" title="重新整理本关">
           <span class="btn-ico">↺</span>
@@ -88,42 +99,48 @@
           <span class="btn-lbl">换一箱</span>
         </button>
       </div>
-    </main>
-
-    <!-- 底部操作微提示 -->
-    <footer class="hint-footer">
-      <span>拖拽放入收纳格</span>
-      <span class="sep">·</span>
-      <span>点选后按 <kbd>R</kbd> 或右键旋转</span>
-      <span class="sep">·</span>
-      <span>双击物件快速旋转</span>
-    </footer>
+      <p class="hint-footer">拖动物件放入格子 <span class="keyboard-tip">· 双击或按 <kbd>R</kbd> 旋转</span><span class="touch-tip">· 点选后可以旋转</span></p>
+    </div>
   </div>
 
   <!-- 开屏封面弹窗 -->
-  <div id="title-overlay" class="overlay visible">
-    <div class="paper-card title-card">
-      <div class="card-doodle">✿ ☁ ✿</div>
-      <div class="logo-stamp">COZY PACK</div>
-      <h2 class="title-heading">拾光收纳箱</h2>
-      <p class="title-desc">
-        十六段温暖的小日子，十六只待整理的手绘收纳箱。<br />
-        不急不躁，把每一件心爱之物安放在刚好合适的位置。
-      </p>
-      <div class="title-preview-icons" aria-hidden="true">
-        <span>🍙</span><span>🍵</span><span>📓</span><span>🐱</span><span>🌿</span><span>🧁</span><span>⛺</span><span>🏖️</span>
+  <div id="title-overlay" class="overlay cover visible">
+    <div class="cover-sheet">
+      <header class="cover-masthead">
+        <div class="cover-brand"><span class="brand-icon" aria-hidden="true"></span><span>COZY PACK</span></div>
+        <button id="btn-open-chapters-from-title" class="ghost-btn">拾光手册 <span aria-hidden="true">↗</span></button>
+      </header>
+      <div class="cover-hero">
+        <div class="cover-copy">
+          <p class="cover-kicker">四季收纳拼图</p>
+          <h1 class="title-heading"><span>拾光</span><span>收纳箱</span></h1>
+          <p class="title-desc">从一只早安便当盒开始，<br />把四季的小物件一件一件放好。</p>
+          <button id="btn-start" class="primary-btn" data-screen-focus><span id="start-label">打开第一只箱子</span><span aria-hidden="true">→</span></button>
+        </div>
+        <figure class="cover-art">
+          <div class="cover-art-print">
+            <img src="src/assets/morning-bento-cartoon.webp" width="1280" height="960" alt="绿色便当盒里装着笑脸饭团、玉子烧和粉色腌菜" fetchpriority="high" />
+          </div>
+          <figcaption><span>第一章 · 早安便当盒</span><span aria-hidden="true">✦</span></figcaption>
+        </figure>
       </div>
-      <button id="btn-start" class="primary-btn">打开第一只箱子</button>
       <div class="title-sub-actions">
-        <button id="btn-daily-from-title" class="secondary-btn">📅 今日一箱</button>
-        <button id="btn-random-from-title" class="secondary-btn">🎲 随心禅模式</button>
+        <button id="btn-daily-from-title" class="cover-mode">
+          <span class="mode-icon" aria-hidden="true">◷</span>
+          <span><strong id="daily-title-label">今日一箱</strong><small>每天一道新的收纳题</small></span>
+          <span class="mode-arrow" aria-hidden="true">↗</span>
+        </button>
+        <button id="btn-random-from-title" class="cover-mode">
+          <span class="mode-icon" aria-hidden="true">✧</span>
+          <span><strong>随心禅模式</strong><small>随时换一箱，慢慢整理</small></span>
+          <span class="mode-arrow" aria-hidden="true">↗</span>
+        </button>
       </div>
-      <button id="btn-open-chapters-from-title" class="ghost-btn">📖 拾光手册 · 明信片与图鉴</button>
     </div>
   </div>
 
   <!-- 过关 / 回看剧情明信片 -->
-  <div id="win-overlay" class="overlay" aria-hidden="true">
+  <div id="win-overlay" class="overlay" role="dialog" aria-labelledby="win-title" aria-modal="true" aria-hidden="true">
     <div class="postcard">
       <div class="postcard-left">
         <div class="postcard-stamp-mark" id="win-stamp-mark">收纳完成</div>
@@ -139,43 +156,60 @@
         <p class="postcard-story" id="win-story"></p>
         <div class="postcard-stats" id="win-stats"></div>
         <div class="postcard-actions">
+          <button id="btn-win-collection" class="postcard-collection-link" type="button">明信片册</button>
           <button id="btn-replay" class="ghost-btn">再整理一次</button>
-          <button id="btn-next-level" class="primary-btn">下一段时光 →</button>
+          <button id="btn-next-level" class="primary-btn" data-screen-focus>下一段时光 →</button>
         </div>
       </div>
     </div>
   </div>
 
   <!-- 拾光手册弹窗（章节目录 / 时光明信片册 / 拾光小物图鉴） -->
-  <div id="chapters-overlay" class="overlay" aria-hidden="true">
+  <div id="chapters-overlay" class="overlay" role="dialog" aria-labelledby="handbook-title" aria-modal="true" aria-hidden="true">
     <div class="paper-card chapters-card">
       <div class="chapters-head">
         <h3 id="handbook-title">拾光手册</h3>
-        <button id="btn-close-chapters" class="icon-btn small" aria-label="关闭">✕</button>
+        <button id="btn-close-chapters" class="icon-btn small" aria-label="关闭拾光手册" data-screen-focus>✕</button>
       </div>
 
       <div class="handbook-tabs" role="tablist" aria-label="拾光手册分类">
-        <button class="handbook-tab active" data-tab="chapters" role="tab" aria-selected="true">🗂️ 章节目录</button>
-        <button class="handbook-tab" data-tab="postcards" role="tab" aria-selected="false">💌 时光明信片</button>
-        <button class="handbook-tab" data-tab="compendium" role="tab" aria-selected="false">✨ 小物图鉴</button>
+        <button class="handbook-tab active" id="tab-chapters" data-tab="chapters" role="tab" aria-controls="tab-panel-chapters" aria-selected="true"><span aria-hidden="true">▤</span> 章节</button>
+        <button class="handbook-tab" id="tab-postcards" data-tab="postcards" role="tab" aria-controls="tab-panel-postcards" aria-selected="false" tabindex="-1"><span aria-hidden="true">✉</span> 明信片</button>
+        <button class="handbook-tab" id="tab-compendium" data-tab="compendium" role="tab" aria-controls="tab-panel-compendium" aria-selected="false" tabindex="-1"><span aria-hidden="true">✦</span> 小物图鉴</button>
       </div>
 
-      <p class="chapters-sub" id="chapters-progress">已收集 0 / 16 枚完成印章</p>
+      <div class="collection-summary">
+        <p class="chapters-sub" id="chapters-progress" aria-live="polite"></p>
+        <progress id="collection-progress" aria-labelledby="chapters-progress" value="0" max="16"></progress>
+      </div>
 
       <!-- Tab 1: 章节与每日挑战 -->
-      <div id="tab-panel-chapters" class="handbook-panel">
-        <div class="special-modes-row" id="special-modes-row"></div>
+      <div id="tab-panel-chapters" class="handbook-panel" role="tabpanel" aria-labelledby="tab-chapters">
         <div class="chapters-grid" id="chapters-grid"></div>
+        <h4 class="handbook-section-title">其他玩法</h4>
+        <div class="special-modes-row" id="special-modes-row"></div>
       </div>
 
       <!-- Tab 2: 时光明信片回看册 -->
-      <div id="tab-panel-postcards" class="handbook-panel hidden">
+      <div id="tab-panel-postcards" class="handbook-panel hidden" role="tabpanel" aria-labelledby="tab-postcards">
+        <div class="collection-empty hidden" id="empty-postcards">
+          <span aria-hidden="true">✉</span>
+          <div><h4>你的第一张明信片</h4><p>完成任意章节，就能在这里翻阅它的故事。</p></div>
+          <button type="button" class="ghost-btn" data-browse-chapters>去选章节 →</button>
+        </div>
         <div class="postcards-grid" id="postcards-grid"></div>
       </div>
 
       <!-- Tab 3: 拾光小物图鉴 -->
-      <div id="tab-panel-compendium" class="handbook-panel hidden">
+      <div id="tab-panel-compendium" class="handbook-panel hidden" role="tabpanel" aria-labelledby="tab-compendium">
+        <div class="collection-empty hidden" id="empty-compendium">
+          <span aria-hidden="true">✦</span>
+          <div><h4>等你收集的小物</h4><p>每完成一章，里面的小物就会自动收入图鉴。</p></div>
+          <button type="button" class="ghost-btn" data-browse-chapters>去选章节 →</button>
+        </div>
         <div class="compendium-grid" id="compendium-grid"></div>
+        <h4 class="handbook-section-title" id="compendium-pending-title">待收集章节</h4>
+        <div class="compendium-pending" id="compendium-pending"></div>
       </div>
     </div>
   </div>
