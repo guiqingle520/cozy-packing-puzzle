@@ -115,15 +115,15 @@ test("geometry: areCellsAdjacent 仅判定四邻接", () => {
   assert.equal(areCellsAdjacent([[0, 0]], [[2, 0]]), false);
 });
 
-test("levels: 全部 16 个剧情关卡可严丝合缝填满且规则成立", () => {
-  assert.equal(LEVELS.length, 16);
-  const ids = new Set();
-  for (const lvl of LEVELS) {
-    assert.ok(!ids.has(lvl.id), `重复关卡 id: ${lvl.id}`);
-    ids.add(lvl.id);
-    validateBoardLevel(lvl);
-    for (const p of lvl.pieces) {
-      assert.ok(isConnected(p.cells), `关卡 ${lvl.id} 物件 ${p.id} 不连通`);
+test("levels: 全部剧情关卡可严丝合缝填满且规则成立", () => {
+  assert.equal(LEVELS.length, 19);
+  const levelIds = new Set();
+  for (const level of LEVELS) {
+    assert.ok(!levelIds.has(level.id), `重复关卡 ID：${level.id}`);
+    levelIds.add(level.id);
+    validateBoardLevel(level);
+    for (const piece of level.pieces) {
+      assert.ok(isConnected(piece.cells), `关卡 ${level.id} 物件 ${piece.id} 不连通`);
     }
   }
 });

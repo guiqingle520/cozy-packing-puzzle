@@ -527,7 +527,7 @@ export function drawPiece(ctx, piece, cells, originX, originY, cellSize, opts = 
   ctx.restore();
 }
 
-// 为全部 119 件物件（54 种 kind + 特殊同名 id）绘制专属手绘生活插画！
+// 优先匹配特殊 ID，让同类物件可以有不同的插画。
 function drawPieceDoodle(ctx, piece, cells, originX, originY, s) {
   let avgX = 0,
     avgY = 0;

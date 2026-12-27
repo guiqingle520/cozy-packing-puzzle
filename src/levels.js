@@ -1,4 +1,6 @@
-// 16 个四季剧情向手工收纳关卡（每关均保证所有可用格子可被严丝合缝填满）
+import { BONUS_LEVELS } from "./bonus-levels.js";
+
+// 四季正篇与番外手工收纳关卡（每关均可严丝合缝填满所有可用格子）
 // cells: 物品在旋转 0° 时的局部坐标 [col, row]
 // solution: { x, y, rot } 标准解（用于校验与提示）
 // blocked: [{ x, y, kind, label }] 固定在收纳箱里的可爱障碍物
@@ -1071,6 +1073,7 @@ export const LEVELS = [
       { id: "lampbox", name: "落地灯暖灯泡", color: "#fae1b0", accent: "#cc8d31", kind: "lantern", cells: [[0, 0], [1, 0], [0, 1], [1, 1]], initRot: 0, solution: { x: 4, y: 3, rot: 0 } },
     ],
   },
+  ...BONUS_LEVELS,
 ];
 
 export { rotateCells, getShapeSize } from "./geometry.js";
