@@ -37,9 +37,9 @@
 
 | 服务商 | `PR_REVIEW_BASE_URL` | `PR_REVIEW_MODEL` 示例 |
 | --- | --- | --- |
-| **DeepSeek** | `https://api.deepseek.com/v1` | `deepseek-chat` 或 `deepseek-reasoner` |
+| **DeepSeek** | `https://api.deepseek.com/v1` | `deepseek-flash` 或 `deepseek-v4-pro` |
 | **OpenAI** | `https://api.openai.com/v1` | `gpt-4.1-mini` 或 `gpt-4.1` |
-| **OpenRouter** | `https://openrouter.ai/api/v1` | `openai/gpt-4.1-mini` / `deepseek/deepseek-chat` |
+| **OpenRouter** | `https://openrouter.ai/api/v1` | `openai/gpt-4.1-mini` / `deepseek/deepseek-flash` |
 | **通义千问（DashScope 兼容模式）** | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-plus` / `qwen-max` |
 | **硅基流动（SiliconFlow）** | `https://api.siliconflow.cn/v1` | `deepseek-ai/DeepSeek-V3` |
 
@@ -56,7 +56,7 @@ npm run review:pr -- --static-only
 # 调用 DeepSeek 对当前分支相对 main 的改动做完整 AI 审核
 PR_REVIEW_API_KEY="你的Key" \
 PR_REVIEW_BASE_URL="https://api.deepseek.com/v1" \
-PR_REVIEW_MODEL="deepseek-chat" \
+PR_REVIEW_MODEL="deepseek-flash" \
 npm run review:pr -- --base main
 
 # 仅审查已 git add 的暂存区改动，并跳过测试
