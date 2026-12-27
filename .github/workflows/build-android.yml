@@ -42,6 +42,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
@@ -144,6 +146,7 @@ jobs:
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           mkdir -p dist-apk
@@ -167,6 +170,7 @@ jobs:
           printf '%s' "${KEYSTORE_B64}" | base64 --decode > "${SIGNING_DIR}/release.keystore"
           BUILD_TOOLS_DIR="$(find "${ANDROID_HOME}/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
           APKSIGNER="${BUILD_TOOLS_DIR}/apksigner"
+          AAPT2="${BUILD_TOOLS_DIR}/aapt2"
           SIGNED_APK="${SIGNING_DIR}/release.apk"
 
           "${APKSIGNER}" sign \
@@ -176,7 +180,12 @@ jobs:
             --key-pass env:KEY_PASS \
             --out "${SIGNED_APK}" \
             "${RELEASE_UNSIGNED}"
-          "${APKSIGNER}" verify --verbose "${SIGNED_APK}"
+          APK_PATH="${SIGNED_APK}" \
+            APKSIGNER_PATH="${APKSIGNER}" \
+            AAPT2_PATH="${AAPT2}" \
+            IS_TAG="${IS_TAG}" \
+            TAG_NAME="${GITHUB_REF_NAME}" \
+            node .github/scripts/verify-release-apk.mjs
           mv "${SIGNED_APK}" "dist-apk/cozy-pack-${VERSION_LABEL}-release.apk"
 
       - name: Upload APK Artifacts
