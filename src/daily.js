@@ -433,6 +433,8 @@ function partitionGrid(cols, rows, blocked, rng) {
   return groups.filter((g) => g.length >= 2);
 }
 
+const MAX_RANDOM_SEED = 1e9;
+
 /**
  * 生成每日一箱或随机挑战关卡
  * @param {object} opts
@@ -441,7 +443,11 @@ function partitionGrid(cols, rows, blocked, rng) {
  * @param {number} [opts.seed] 随机模式自定义数字种子
  */
 export function generateCozyLevel({ mode = "daily", dateKey = getTodayDateKey(), seed = null } = {}) {
-  const seedKey = mode === "daily" ? `daily:${dateKey}` : `random:${seed ?? Date.now()}`;
+  const isDaily = mode === "daily";
+  const resolvedSeed = isDaily
+    ? null
+    : (Number.isInteger(seed) && seed >= 0 ? seed : Math.floor(Math.random() * MAX_RANDOM_SEED));
+  const seedKey = isDaily ? `daily:${dateKey}` : `random:${resolvedSeed}`;
   const rng = createRng(hashString(seedKey));
 
   const tmpl = DAILY_THEMES[Math.floor(rng() * DAILY_THEMES.length)];
@@ -605,12 +611,12 @@ export function generateCozyLevel({ mode = "daily", dateKey = getTodayDateKey(),
     throw new Error(`Generated board has gaps: ${occupied.size}/${expectedCount}`);
   }
 
-  const isDaily = mode === "daily";
   return {
-    id: isDaily ? `daily-${dateKey}` : `random-${seed ?? Date.now()}`,
+    id: isDaily ? `daily-${dateKey}` : `random-${resolvedSeed}`,
     isGenerated: true,
     genMode: mode,
-    dateKey,
+    dateKey: isDaily ? dateKey : null,
+    seed: resolvedSeed,
     chapter: isDaily ? "每日一箱" : "随心禅模式",
     title: tmpl.title,
     date: isDaily ? formatShortDate(dateKey) : "自由时光",

@@ -474,6 +474,17 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   padding-inline: 18px;
 }
 #btn-start span:last-child { font-size: 20px; line-height: 1; }
+.cover-start-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.cover-restart-btn {
+  min-height: 44px;
+  padding-inline: 14px;
+  font-size: 13px;
+}
 
 .title-sub-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .cover-mode {
