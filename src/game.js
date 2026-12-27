@@ -15,7 +15,12 @@ import {
 } from "./art.js";
 import { audio } from "./audio.js";
 import { haptics } from "./haptics.js";
-import { generateCozyLevel, getTodayDateKey } from "./daily.js";
+import {
+  computeDailyStreak,
+  generateCozyLevel,
+  getTodayDateKey,
+  millisecondsUntilDailyReset,
+} from "./daily.js";
 import { vfx } from "./vfx.js";
 
 const STORAGE_KEY = "cozy_pack_progress_v1";
@@ -147,6 +152,9 @@ let moveCount = 0;
 let lastPlacedCount = 0;
 let ruleStates = new Map();
 let activeHandbookTab = "chapters";
+let dailyChallengeCard = null;
+let displayedDailyKey;
+let dailyResetTimer;
 let postcardReadbackChapterIdx = null; // 非 null 表示从「时光明信片册」点开回看
 
 // 拖拽状态（含触屏防手指遮挡偏移 touchLift）
@@ -257,24 +265,6 @@ function saveProgress(data) {
   } catch {}
 }
 
-// 计算每日一箱连续打卡天数（今日已打卡或昨日已打卡起算）
-function computeDailyStreak(dailyMap = {}) {
-  const cursor = new Date();
-  const fmt = (d) =>
-    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-
-  if (!dailyMap[fmt(cursor)]) {
-    cursor.setDate(cursor.getDate() - 1);
-    if (!dailyMap[fmt(cursor)]) return 0;
-  }
-  let streak = 0;
-  while (dailyMap[fmt(cursor)]) {
-    streak++;
-    cursor.setDate(cursor.getDate() - 1);
-  }
-  return streak;
-}
-
 let progress = loadProgress();
 audio.muted = progress.muted;
 audio.bgmEnabled = progress.bgmEnabled;
@@ -284,10 +274,9 @@ function syncAudioButtons() {
   btnBgm.setAttribute("aria-pressed", String(audio.bgmEnabled));
 }
 
-function syncDailyBadges() {
-  const todayKey = getTodayDateKey();
+function syncDailyBadges(todayKey = getTodayDateKey()) {
   const doneToday = Boolean(progress.daily[todayKey]);
-  const streak = computeDailyStreak(progress.daily);
+  const streak = computeDailyStreak(progress.daily, todayKey);
   btnDaily.classList.toggle("has-dot", !doneToday);
   if (btnDailyFromTitle) {
     btnDailyFromTitle.classList.toggle("done-today", doneToday);
@@ -298,7 +287,26 @@ function syncDailyBadges() {
 }
 
 syncAudioButtons();
-syncDailyBadges();
+
+function refreshDailyChallenge() {
+  const now = new Date();
+  const todayKey = getTodayDateKey(now);
+  if (todayKey !== displayedDailyKey) {
+    displayedDailyKey = todayKey;
+    syncDailyBadges(todayKey);
+    if (elChaptersOverlay.classList.contains("visible") && activeHandbookTab === "chapters") {
+      syncChapterDailyStatus(todayKey);
+    }
+  }
+  clearTimeout(dailyResetTimer);
+  dailyResetTimer = setTimeout(refreshDailyChallenge, millisecondsUntilDailyReset(now));
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) refreshDailyChallenge();
+});
+window.addEventListener("focus", refreshDailyChallenge);
+window.addEventListener("pageshow", refreshDailyChallenge);
 
 function triggerClassAnim(el, cls) {
   if (!el) return;
@@ -650,10 +658,11 @@ function checkWin() {
     const noHint = Boolean(prev.noHint || isNoHint);
     progress.daily[level.dateKey] = { done: true, bestMoves, noHint };
     saveProgress(progress);
-    syncDailyBadges();
-    const streak = computeDailyStreak(progress.daily);
+    const todayKey = getTodayDateKey();
+    syncDailyBadges(todayKey);
+    const streak = computeDailyStreak(progress.daily, todayKey);
     const badge = noHint ? " · ⭐ 零提示" : "";
-    statsLine = `今日步数：${moveCount} 步（最佳 ${bestMoves} 步）· ✿ 连续打卡 ${streak} 天${badge}`;
+    statsLine = `整理步数：${moveCount} 步（最佳 ${bestMoves} 步）· ✿ 连续打卡 ${streak} 天${badge}`;
   } else if (level.isGenerated && level.genMode === "random") {
     progress.randomCleared = (progress.randomCleared || 0) + 1;
     saveProgress(progress);
@@ -1426,33 +1435,36 @@ function enterStoryChapter(index) {
   loadLevel(index);
 }
 
-function renderChaptersTab() {
+function syncChapterDailyStatus(todayKey) {
   const doneCount = getCompletedStoryCount();
   const noHintCount = LEVELS.filter((lvl) => progress.stats[lvl.id]?.noHint).length;
-  const streak = computeDailyStreak(progress.daily);
+  const streak = computeDailyStreak(progress.daily, todayKey);
   const streakText = streak > 0 ? ` · 连续打卡 ${streak} 天` : "";
   const hintText = noHintCount > 0 ? ` · 零提示 ${noHintCount} 章` : "";
   updateCollectionProgress(doneCount, LEVELS.length, `已完成 ${doneCount} / ${LEVELS.length} 章${hintText}${streakText}`);
 
+  if (!dailyChallengeCard) return;
+  const todayEntry = progress.daily[todayKey];
+  dailyChallengeCard.innerHTML = `
+    <div class="chapter-ico">📅</div>
+    <div class="chapter-meta">
+      <strong>每日一箱 · ${todayKey}</strong>
+      <span>${todayEntry ? `今日已完成（最佳 ${todayEntry.bestMoves} 步）` : "全球同题 · 北京时间每日 0 点更新"}</span>
+    </div>
+    <span class="chapter-badge visible${todayEntry && todayEntry.noHint ? " gold" : ""}">${
+      todayEntry ? (todayEntry.noHint ? "⭐ 已打卡" : "✓ 已打卡") : "今日挑战"
+    }</span>
+  `;
+}
+
+function renderChaptersTab() {
   // 顶部每日一箱 & 随心禅模式入口卡
   if (elSpecialModesRow) {
-    const todayKey = getTodayDateKey();
-    const todayEntry = progress.daily[todayKey];
     elSpecialModesRow.innerHTML = "";
 
-    const dailyCard = document.createElement("button");
-    dailyCard.className = "special-mode-card";
-    dailyCard.innerHTML = `
-      <div class="chapter-ico">📅</div>
-      <div class="chapter-meta">
-        <strong>每日一箱 · ${todayKey}</strong>
-        <span>${todayEntry ? `今日已完成（最佳 ${todayEntry.bestMoves} 步）` : "全球同题 · 每天一箱新时光"}</span>
-      </div>
-      <span class="chapter-badge visible${todayEntry && todayEntry.noHint ? " gold" : ""}">${
-        todayEntry ? (todayEntry.noHint ? "⭐ 已打卡" : "✓ 已打卡") : "今日挑战"
-      }</span>
-    `;
-    dailyCard.addEventListener("click", () => {
+    dailyChallengeCard = document.createElement("button");
+    dailyChallengeCard.className = "special-mode-card";
+    dailyChallengeCard.addEventListener("click", () => {
       audio.ensure();
       audio.playPickup();
       haptics.pickup();
@@ -1476,9 +1488,10 @@ function renderChaptersTab() {
       startRandomMode();
     });
 
-    elSpecialModesRow.appendChild(dailyCard);
+    elSpecialModesRow.appendChild(dailyChallengeCard);
     elSpecialModesRow.appendChild(randCard);
   }
+  syncChapterDailyStatus(getTodayDateKey());
 
   elChaptersGrid.innerHTML = "";
   LEVELS.forEach((lvl, idx) => {
@@ -2071,6 +2084,7 @@ const startIdx = progress.lastLevelId
   ? Math.max(0, LEVELS.findIndex((l) => l.id === progress.lastLevelId))
   : 0;
 refreshTitleScreenButton();
+refreshDailyChallenge();
 resizeCanvas();
 loadLevel(startIdx, { animateTransition: false });
 requestAnimationFrame(render);

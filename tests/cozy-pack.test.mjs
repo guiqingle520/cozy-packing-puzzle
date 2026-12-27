@@ -10,7 +10,13 @@ import {
   getShapeSize,
   rotateCells,
 } from "../src/geometry.js";
-import { formatShortDate, generateCozyLevel, getTodayDateKey } from "../src/daily.js";
+import {
+  computeDailyStreak,
+  formatShortDate,
+  generateCozyLevel,
+  getTodayDateKey,
+  millisecondsUntilDailyReset,
+} from "../src/daily.js";
 
 function validateBoardLevel(lvl) {
   const blocked = new Set(lvl.blocked.map((b) => `${b.x},${b.y}`));
@@ -128,6 +134,32 @@ test("daily: 每日模式同日期确定性生成且日期格式化正确", () =
   const a = generateCozyLevel({ mode: "daily", dateKey: "2026-12-26" });
   const b = generateCozyLevel({ mode: "daily", dateKey: "2026-12-26" });
   assert.deepEqual(a, b);
+});
+
+test("daily: 北京时间午夜换题并正确跨年", () => {
+  const beforeMidnight = new Date("2026-12-31T15:59:59.999Z");
+  const atMidnight = new Date("2026-12-31T16:00:00.000Z");
+  const beforeKey = getTodayDateKey(beforeMidnight);
+  const afterKey = getTodayDateKey(atMidnight);
+
+  assert.equal(beforeKey, "2026-12-31");
+  assert.equal(afterKey, "2027-01-01");
+  assert.equal(getTodayDateKey(new Date("2026-12-31T11:00:00-05:00")), afterKey);
+  assert.equal(millisecondsUntilDailyReset(beforeMidnight), 1);
+  assert.equal(millisecondsUntilDailyReset(atMidnight), 24 * 60 * 60 * 1000);
+  assert.notEqual(generateCozyLevel({ dateKey: beforeKey }).id, generateCozyLevel({ dateKey: afterKey }).id);
+});
+
+test("daily: 北京日期的连续打卡兼容已有记录和闰日", () => {
+  const daily = Object.freeze({
+    "2024-02-28": { done: true, bestMoves: 8 },
+    "2024-02-29": { done: true, bestMoves: 7, noHint: true },
+  });
+
+  assert.equal(computeDailyStreak(daily, getTodayDateKey(new Date("2024-02-29T15:59:59Z"))), 2);
+  assert.equal(computeDailyStreak(daily, getTodayDateKey(new Date("2024-02-29T16:00:00Z"))), 2);
+  assert.equal(computeDailyStreak(daily, getTodayDateKey(new Date("2024-03-01T16:00:00Z"))), 0);
+  assert.equal(computeDailyStreak({ "2026-12-31": { done: true } }, "2027-01-01"), 1);
 });
 
 test("daily: 2000 个随机种子 100% 有解、连通、≤5 格、无同形 initRot", () => {

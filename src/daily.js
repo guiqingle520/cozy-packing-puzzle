@@ -9,6 +9,8 @@ const DECOR_LABELS = {
   strap: "背包圆角",
 };
 const MAX_GENERATED_PIECE_CELLS = 5;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const BEIJING_OFFSET_MS = 8 * 60 * 60 * 1000;
 
 // Mulberry32 确定性随机数生成器
 function createRng(seedNum) {
@@ -31,12 +33,42 @@ function hashString(str) {
   return h >>> 0;
 }
 
-export function getTodayDateKey() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, "0");
-  const d = String(now.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+/**
+ * @param {Date} [now] 当前时刻
+ * @returns {string} 北京时间日期键（YYYY-MM-DD）
+ */
+export function getTodayDateKey(now = new Date()) {
+  return new Date(now.getTime() + BEIJING_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * @param {Date} [now] 当前时刻
+ * @returns {number} 距下一次北京时间午夜的毫秒数
+ */
+export function millisecondsUntilDailyReset(now = new Date()) {
+  const beijingTime = now.getTime() + BEIJING_OFFSET_MS;
+  const nextMidnight = (Math.floor(beijingTime / DAY_MS) + 1) * DAY_MS;
+  return nextMidnight - beijingTime;
+}
+
+/**
+ * 从已完成的今天或昨天起算，沿日期键逐日向前查找。
+ * @param {Object} [dailyMap] 按日期键存储的打卡记录
+ * @param {string} [todayKey] 当前北京时间日期键
+ * @returns {number} 连续打卡天数
+ */
+export function computeDailyStreak(dailyMap = {}, todayKey = getTodayDateKey()) {
+  const cursor = new Date(`${todayKey}T00:00:00Z`);
+  const dateKey = () => cursor.toISOString().slice(0, 10);
+  const previousDay = () => cursor.setUTCDate(cursor.getUTCDate() - 1);
+
+  if (!dailyMap[dateKey()]) previousDay();
+  let streak = 0;
+  while (dailyMap[dateKey()]) {
+    streak++;
+    previousDay();
+  }
+  return streak;
 }
 
 export function formatShortDate(dateKey) {
