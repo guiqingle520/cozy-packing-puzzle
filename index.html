@@ -110,6 +110,13 @@
         <div class="cover-brand"><span class="brand-icon" aria-hidden="true"></span><span>COZY PACK</span></div>
         <button id="btn-open-chapters-from-title" class="ghost-btn">拾光手册 <span aria-hidden="true">↗</span></button>
       </header>
+      <div id="android-update" class="cover-update hidden">
+        <div>
+          <strong id="android-update-version"></strong>
+          <p>下载 APK 后，打开安装包覆盖安装。</p>
+        </div>
+        <a id="android-update-link" class="ghost-btn">下载更新 <span aria-hidden="true">↗</span></a>
+      </div>
       <div class="cover-hero">
         <div class="cover-copy">
           <p class="cover-kicker">四季收纳拼图</p>
@@ -185,7 +192,7 @@
 
       <!-- Tab 1: 章节与每日挑战 -->
       <div id="tab-panel-chapters" class="handbook-panel" role="tabpanel" aria-labelledby="tab-chapters">
-        <div class="chapters-grid" id="chapters-grid"></div>
+        <div id="chapters-grid"></div>
         <h4 class="handbook-section-title">其他玩法</h4>
         <div class="special-modes-row" id="special-modes-row"></div>
       </div>
@@ -197,7 +204,7 @@
           <div><h4>你的第一张明信片</h4><p>完成任意章节，就能在这里翻阅它的故事。</p></div>
           <button type="button" class="ghost-btn" data-browse-chapters>去选章节 →</button>
         </div>
-        <div class="postcards-grid" id="postcards-grid"></div>
+        <div id="postcards-grid"></div>
       </div>
 
       <!-- Tab 3: 拾光小物图鉴 -->

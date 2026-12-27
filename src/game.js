@@ -1,10 +1,16 @@
-import { LEVELS } from "./levels.js";
+import { getThemePostcardProgress, LEVEL_GROUPS, LEVELS } from "./levels.js";
 import {
   areCellsAdjacent,
   areShapesEquivalent,
   getShapeSize,
   rotateCells,
 } from "./geometry.js";
+import {
+  computeDailyStreak,
+  generateCozyLevel,
+  getTodayDateKey,
+  millisecondsUntilDailyReset,
+} from "./daily.js";
 import {
   getPaperPattern,
   roundRectPath,
@@ -14,13 +20,9 @@ import {
   renderPieceThumbnail,
 } from "./art.js";
 import { audio } from "./audio.js";
+import { showAndroidUpdate } from "./android-update.js";
+import { renderGroupedChapters, renderGroupedPostcards } from "./handbook.js";
 import { haptics } from "./haptics.js";
-import {
-  computeDailyStreak,
-  generateCozyLevel,
-  getTodayDateKey,
-  millisecondsUntilDailyReset,
-} from "./daily.js";
 import { vfx } from "./vfx.js";
 
 const STORAGE_KEY = "cozy_pack_progress_v1";
@@ -677,6 +679,11 @@ function checkWin() {
     saveProgress(progress);
     const noHintBadge = noHint ? " · ⭐ 零提示印章" : "";
     statsLine = `整理步数：${moveCount} 步（最佳 ${bestMoves} 步）· 使用提示：${hintsUsed} 次${noHintBadge}`;
+    const series = LEVEL_GROUPS.find((group) => group.artwork && group.levels.includes(level));
+    if (series) {
+      const { count, total, isComplete } = getThemePostcardProgress(series, progress.completed);
+      statsLine += isComplete ? " · 主题拼图已完成" : ` · 主题拼图 ${count} / ${total} 张`;
+    }
   }
 
   winTimers.push(
@@ -1493,31 +1500,34 @@ function renderChaptersTab() {
   }
   syncChapterDailyStatus(getTodayDateKey());
 
-  elChaptersGrid.innerHTML = "";
-  LEVELS.forEach((lvl, idx) => {
-    const isDone = Boolean(progress.completed[lvl.id]);
-    const st = progress.stats[lvl.id];
-    const statText = st && st.bestMoves ? ` · 最佳 ${st.bestMoves} 步` : "";
-    const isCurrent = !level.isGenerated && idx === levelIndex;
-    const badgeLabel = isCurrent ? "当前" : isDone ? (st?.noHint ? "零提示" : "已完成") : "";
-
-    const item = document.createElement("button");
-    item.className = `chapter-item${isDone ? " done" : ""}${isCurrent ? " active" : ""}`;
-    item.innerHTML = `
-      <div class="chapter-ico${lvl.id === LEVELS[0].id ? " bento-thumb" : ""}" aria-hidden="true">${lvl.id === LEVELS[0].id ? "" : lvl.emoji}</div>
-      <div class="chapter-meta">
-        <strong>${lvl.title}</strong>
-        <span>${lvl.chapter} · ${lvl.pieces.length} 件${statText}</span>
-      </div>
-      ${badgeLabel ? `<span class="chapter-badge visible${st?.noHint && !isCurrent ? " gold" : ""}">${badgeLabel}</span>` : '<span class="chapter-arrow" aria-hidden="true">›</span>'}
-    `;
-    item.addEventListener("click", () => {
+  renderGroupedChapters(elChaptersGrid, {
+    completed: progress.completed,
+    stats: progress.stats,
+    activeLevelId: level.isGenerated ? null : level.id,
+    onSelect(chapter) {
       audio.ensure();
       audio.playPickup();
       haptics.pickup();
-      enterStoryChapter(idx);
-    });
-    elChaptersGrid.appendChild(item);
+      enterStoryChapter(LEVELS.indexOf(chapter));
+    },
+  });
+}
+
+function readStoryPostcard(chapter) {
+  audio.ensure();
+  audio.playPickup();
+  haptics.pickup();
+  postcardReadbackChapterIdx = LEVELS.indexOf(chapter);
+  elChaptersOverlay.classList.remove("visible");
+  elChaptersOverlay.setAttribute("aria-hidden", "true");
+  const chapterStats = progress.stats[chapter.id];
+  const badgeText = chapterStats?.noHint ? " · ⭐ 零提示印章" : "";
+  const bestText = chapterStats?.bestMoves ? `最佳记录：${chapterStats.bestMoves} 步` : "已完成收纳";
+  populatePostcardModal(chapter, {
+    statsText: `${chapter.chapter}纪念 · ${bestText}${badgeText}`,
+    stampText: "时光珍藏",
+    ghostText: "← 返回明信片册",
+    primaryText: "重温这一章 →",
   });
 }
 
@@ -1525,44 +1535,10 @@ function renderPostcardsTab() {
   const doneCount = getCompletedStoryCount();
   updateCollectionProgress(doneCount, LEVELS.length, `已收藏 ${doneCount} / ${LEVELS.length} 张明信片`);
   elEmptyPostcards.classList.toggle("hidden", doneCount > 0);
-  elPostcardsGrid.innerHTML = "";
-
-  LEVELS.forEach((lvl, idx) => {
-    const isDone = Boolean(progress.completed[lvl.id]);
-    if (!isDone) return;
-    const st = progress.stats[lvl.id];
-    const card = document.createElement("button");
-    card.className = "mini-postcard";
-    const best = st?.bestMoves ? ` · 最佳 ${st.bestMoves} 步` : "";
-    card.innerHTML = `
-        <span class="mini-postcard-art${lvl.id === LEVELS[0].id ? " bento-thumb" : ""}" aria-hidden="true">${lvl.id === LEVELS[0].id ? "" : lvl.emoji}</span>
-        <div class="mini-postcard-top">
-          <span class="mini-postcard-title">${lvl.winTitle}</span>
-          <span class="mini-postcard-stamp">${lvl.date}</span>
-        </div>
-        <p class="mini-postcard-excerpt">${lvl.winStory}</p>
-        <div class="mini-postcard-foot">
-          <span>${lvl.chapter}${best}</span>
-          <span class="mini-postcard-link">翻阅 →</span>
-        </div>
-    `;
-    card.addEventListener("click", () => {
-      audio.ensure();
-      audio.playPickup();
-      haptics.pickup();
-      postcardReadbackChapterIdx = idx;
-      elChaptersOverlay.classList.remove("visible");
-      elChaptersOverlay.setAttribute("aria-hidden", "true");
-      const badgeText = st?.noHint ? " · ⭐ 零提示印章" : "";
-      const bestText = st?.bestMoves ? `最佳记录：${st.bestMoves} 步` : "已完成收纳";
-      populatePostcardModal(lvl, {
-        statsText: `${lvl.chapter}纪念 · ${bestText}${badgeText}`,
-        stampText: "时光珍藏",
-        ghostText: "← 返回明信片册",
-        primaryText: "重温这一章 →",
-      });
-    });
-    elPostcardsGrid.appendChild(card);
+  renderGroupedPostcards(elPostcardsGrid, {
+    completed: progress.completed,
+    stats: progress.stats,
+    onRead: readStoryPostcard,
   });
 }
 
@@ -2088,3 +2064,4 @@ refreshDailyChallenge();
 resizeCanvas();
 loadLevel(startIdx, { animateTransition: false });
 requestAnimationFrame(render);
+void showAndroidUpdate();

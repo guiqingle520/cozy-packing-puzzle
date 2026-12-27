@@ -1,11 +1,12 @@
 import { BONUS_LEVELS } from "./bonus-levels.js";
+import { RAINY_POST_OFFICE_LEVELS } from "./rainy-post-office.js";
 
 // 四季正篇与番外手工收纳关卡（每关均可严丝合缝填满所有可用格子）
 // cells: 物品在旋转 0° 时的局部坐标 [col, row]
 // solution: { x, y, rot } 标准解（用于校验与提示）
 // blocked: [{ x, y, kind, label }] 固定在收纳箱里的可爱障碍物
 
-export const LEVELS = [
+const STORY_LEVELS = [
   {
     id: 1,
     chapter: "第一章",
@@ -1073,7 +1074,36 @@ export const LEVELS = [
       { id: "lampbox", name: "落地灯暖灯泡", color: "#fae1b0", accent: "#cc8d31", kind: "lantern", cells: [[0, 0], [1, 0], [0, 1], [1, 1]], initRot: 0, solution: { x: 4, y: 3, rot: 0 } },
     ],
   },
-  ...BONUS_LEVELS,
 ];
+
+/** 剧情顺序与手册分类共享同一份目录，避免新主题插入时影响旧存档 ID。 */
+export const LEVEL_GROUPS = [
+  { title: "四季正篇", levels: STORY_LEVELS },
+  {
+    title: "雨天邮局",
+    issue: 1,
+    levels: RAINY_POST_OFFICE_LEVELS,
+    artwork: {
+      url: new URL("./assets/rainy-post-office.jpg", import.meta.url).href,
+      description: "雨中的石板小巷，邮局亮着暖灯，红邮筒立在门旁，邮车正驶向街角。",
+    },
+  },
+  { title: "番外", levels: BONUS_LEVELS },
+];
+
+export const LEVELS = LEVEL_GROUPS.flatMap((group) => group.levels);
+
+/**
+ * 直接读取既有通关记录，旧存档中已收到的明信片也能解锁拼图片段。
+ * @param {{levels: ReadonlyArray<{id: number}>}} group 关卡分组
+ * @param {Record<number, boolean>} completed 剧情通关记录
+ * @returns {{unlocked: boolean[], count: number, total: number, isComplete: boolean}} 拼图进度
+ */
+export function getThemePostcardProgress(group, completed) {
+  const unlocked = group.levels.map((level) => Boolean(completed[level.id]));
+  const count = unlocked.filter(Boolean).length;
+  const total = unlocked.length;
+  return { unlocked, count, total, isComplete: count === total };
+}
 
 export { rotateCells, getShapeSize } from "./geometry.js";
