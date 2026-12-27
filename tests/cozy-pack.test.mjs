@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
-import { LEVELS } from "../src/levels.js";
+import { getThemePostcardProgress, LEVEL_GROUPS, LEVELS } from "../src/levels.js";
 import {
   areCellsAdjacent,
   areShapesEquivalent,
@@ -116,7 +116,7 @@ test("geometry: areCellsAdjacent 仅判定四邻接", () => {
 });
 
 test("levels: 全部剧情关卡可严丝合缝填满且规则成立", () => {
-  assert.equal(LEVELS.length, 19);
+  assert.equal(LEVELS.length, 22);
   const levelIds = new Set();
   for (const level of LEVELS) {
     assert.ok(!levelIds.has(level.id), `重复关卡 ID：${level.id}`);
@@ -126,6 +126,26 @@ test("levels: 全部剧情关卡可严丝合缝填满且规则成立", () => {
       assert.ok(isConnected(piece.cells), `关卡 ${level.id} 物件 ${piece.id} 不连通`);
     }
   }
+});
+
+test("levels: 每期四关，明信片拼图兼容已通关的雨巷寄信匣", () => {
+  const monthlySeries = LEVEL_GROUPS.filter((group) => group.issue);
+  for (const series of monthlySeries) {
+    assert.equal(series.levels.length, 4);
+    assert.ok(fs.existsSync(new URL(series.artwork.url)), `${series.title} 缺少拼图原图`);
+  }
+  const firstSeries = monthlySeries[0];
+  assert.equal(firstSeries.title, "雨天邮局");
+  assert.deepEqual(firstSeries.levels.map((level) => level.id), [17, 20, 21, 22]);
+  assert.deepEqual(getThemePostcardProgress(firstSeries, { 17: true, 18: true }), {
+    unlocked: [true, false, false, false], count: 1, total: 4, isComplete: false,
+  });
+  assert.deepEqual(getThemePostcardProgress(firstSeries, { 17: true, 21: true, 22: true }), {
+    unlocked: [true, false, true, true], count: 3, total: 4, isComplete: false,
+  });
+  assert.deepEqual(getThemePostcardProgress(firstSeries, { 17: true, 20: true, 21: true, 22: true }), {
+    unlocked: [true, true, true, true], count: 4, total: 4, isComplete: true,
+  });
 });
 
 test("daily: 每日模式同日期确定性生成且日期格式化正确", () => {
