@@ -24,14 +24,14 @@ permissions:
   pull-requests: write
   issues: write
 
-concurrency:
-  group: pr-review-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
   review-pr:
     name: Automated PR Review
     runs-on: ubuntu-latest
+    # 并发组放在作业级，避免非 /review 的普通或机器人评论在被 if 跳过前误杀正在运行的审核任务
+    concurrency:
+      group: pr-review-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number || github.ref }}
+      cancel-in-progress: true
     if: >-
       (github.event_name == 'pull_request' && !github.event.pull_request.draft) ||
       (
