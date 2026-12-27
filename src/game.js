@@ -1,4 +1,9 @@
-import { getThemePostcardProgress, LEVEL_GROUPS, LEVELS } from "./levels.js";
+import {
+  getInitialPieceRotation,
+  getThemePostcardProgress,
+  LEVEL_GROUPS,
+  LEVELS,
+} from "./levels.js";
 import {
   areCellsAdjacent,
   areShapesEquivalent,
@@ -16,6 +21,7 @@ import {
   createLevelSnapshot,
   formatSnapshotLabel,
   hasSnapshotProgress,
+  isSameSnapshotTarget,
   parseAndValidateSnapshot,
   SNAPSHOT_STORAGE_KEY,
 } from "./snapshot.js";
@@ -276,10 +282,27 @@ function saveProgress(data) {
   } catch {}
 }
 
+function isFirstBoxGuideEligible(lvlObj) {
+  return lvlObj === LEVELS[0] && !progress.firstBoxGuideDone && !progress.completed[lvlObj.id];
+}
+
 function loadSnapshot() {
   try {
     const raw = localStorage.getItem(SNAPSHOT_STORAGE_KEY);
-    return parseAndValidateSnapshot(raw, { levels: LEVELS, generateLevel: generateCozyLevel });
+    const restored = parseAndValidateSnapshot(raw, {
+      levels: LEVELS,
+      generateLevel: generateCozyLevel,
+    });
+    if (!restored) return null;
+    const firstBoxGuide = isFirstBoxGuideEligible(restored.level);
+    const hasProgress = hasSnapshotProgress(restored.snapshot, restored.level, {
+      resolveInitialRot: (piece) => getInitialPieceRotation(piece, { firstBoxGuide }),
+    });
+    if (!hasProgress) {
+      clearSnapshot();
+      return null;
+    }
+    return restored;
   } catch {
     return null;
   }
@@ -302,7 +325,19 @@ function persistActiveSnapshot() {
   const snapshot = createLevelSnapshot({ level, pieces, moveCount, hintsUsed });
   if (hasSnapshotProgress(snapshot, level)) {
     saveSnapshot(snapshot);
+    return;
   }
+  try {
+    const raw = localStorage.getItem(SNAPSHOT_STORAGE_KEY);
+    if (!raw) return;
+    const existing = parseAndValidateSnapshot(raw, {
+      levels: LEVELS,
+      generateLevel: generateCozyLevel,
+    });
+    if (!existing || isSameSnapshotTarget(existing.snapshot, snapshot)) {
+      clearSnapshot();
+    }
+  } catch {}
 }
 
 function syncLevelIndexForSnapshot(saved) {
@@ -390,20 +425,23 @@ function applyLevelObject(lvlObj, { animateTransition = true, rememberStoryProgr
     saveProgress(progress);
   }
 
-  const needsTutorial = !snapshot && level === LEVELS[0] && !progress.firstBoxGuideDone && !progress.completed[level.id];
-  tutorial = needsTutorial ? { phase: "drag", pieceId: "onigiri" } : null;
+  const useFirstBoxGuide = isFirstBoxGuideEligible(level);
 
-  pieces = level.pieces.map((p, i) => ({
-    ...p,
-    rot: needsTutorial ? firstBoxRotation(p) : p.initRot || 0,
-    placed: false,
-    gridX: 0,
-    gridY: 0,
-    traySlot: i,
-    trayX: 0,
-    trayY: 0,
-    invalidTimer: 0,
-  }));
+  pieces = level.pieces.map((p, i) => {
+    const baseRot = getInitialPieceRotation(p, { firstBoxGuide: useFirstBoxGuide });
+    return {
+      ...p,
+      baseRot,
+      rot: baseRot,
+      placed: false,
+      gridX: 0,
+      gridY: 0,
+      traySlot: i,
+      trayX: 0,
+      trayY: 0,
+      invalidTimer: 0,
+    };
+  });
 
   undoStack = [];
   selectedId = null;
@@ -427,6 +465,8 @@ function applyLevelObject(lvlObj, { animateTransition = true, rememberStoryProgr
     hintsUsed = snapshot.hintsUsed;
     lastPlacedCount = pieces.filter((p) => p.placed).length;
   }
+
+  tutorial = useFirstBoxGuide ? resolveFirstBoxTutorial(pieces) : null;
 
   elSceneChapter.textContent = level.chapter;
   elSubtitle.textContent = level.title;
@@ -930,10 +970,18 @@ function afterTrayRotation(piece) {
   updateCoach();
 }
 
-function firstBoxRotation(piece) {
-  if (piece.id === "onigiri") return piece.solution.rot;
-  if (piece.id === "tamago") return (piece.solution.rot + 3) % 4;
-  return piece.initRot || 0;
+function resolveFirstBoxTutorial(runtimePieces) {
+  const onigiri = runtimePieces.find((p) => p.id === "onigiri");
+  if (onigiri && !onigiri.placed) {
+    return { phase: "drag", pieceId: onigiri.id };
+  }
+  const next = runtimePieces.find((p) => !p.placed && p.id === "tamago")
+    || runtimePieces.find((p) => !p.placed);
+  if (!next) return null;
+  return {
+    phase: turnsToMatch(next, referencePlacement(next)) ? "rotate" : "fit",
+    pieceId: next.id,
+  };
 }
 
 function referencePlacement(piece) {
@@ -1338,6 +1386,9 @@ function finishDrag(event) {
       arrangeTrayPieces();
       const { cx, cy } = getPieceVisualCenter(p);
       vfx.onPieceReturned(p.id, cx, cy);
+      if (p.rot !== origRot) {
+        persistActiveSnapshot();
+      }
     }
   } else {
     p.placed = origPlaced;
@@ -1353,6 +1404,9 @@ function finishDrag(event) {
     vfx.onPieceInvalid(p.id, eff.x, eff.y);
     explainRejectedDrop(p, issue);
     updateHud();
+    if (!origPlaced && p.rot !== origRot) {
+      persistActiveSnapshot();
+    }
   }
 
   const { cx, cy } = getPieceVisualCenter(p);
