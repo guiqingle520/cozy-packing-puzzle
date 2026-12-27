@@ -327,7 +327,7 @@ function clearWinTimers() {
   winTimers = [];
 }
 
-// 通用关卡装载（支持 16 章剧情关、每日一箱、随心随机箱）
+// 剧情关和生成关共用装载流程，切关时统一重置运行状态。
 function applyLevelObject(lvlObj, { animateTransition = true, rememberStoryProgress = true } = {}) {
   clearWinTimers();
   level = lvlObj;
