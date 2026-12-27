@@ -19,19 +19,23 @@ import {
 const DEFAULT_GITHUB_API_URL = "https://api.github.com";
 const DEFAULT_BASE_URL = "https://api.openai.com/v1";
 const DEFAULT_MODEL = "gpt-4.1-mini";
+const TEST_TIMEOUT_MS = 10 * 60 * 1000;
+const GITHUB_API_TIMEOUT_MS = 25000;
+const GITHUB_API_RETRY_DELAY_MS = 1500;
 
 /**
  * 解析命令行参数。
  *
  * @param {string[]} argv 命令行参数数组（不含 node 与脚本路径）
+ * @param {NodeJS.ProcessEnv} [env] 环境变量对象（显式传入便于单元测试）
  * @returns {{ mode: string, base: string, staged: boolean, skipTests: boolean, staticOnly: boolean, help: boolean }} 解析结果
  */
-export function parseCliArgs(argv) {
+export function parseCliArgs(argv, env = process.env) {
   const options = {
-    mode: process.env.GITHUB_ACTIONS === "true" ? "github" : "local",
+    mode: env.GITHUB_ACTIONS === "true" ? "github" : "local",
     base: "",
     staged: false,
-    skipTests: process.env.SKIP_TESTS === "true",
+    skipTests: env.SKIP_TESTS === "true",
     staticOnly: false,
     help: false,
   };
@@ -155,15 +159,17 @@ function readOptionalText(relativePath, rootDir = process.cwd()) {
 }
 
 /**
- * 运行项目的 `npm test` 套件并提炼通过/失败摘要。
+ * 运行项目的 `node --test` 套件并提炼通过/失败摘要。
+ * 直接通过 `process.execPath` 启动 Node，兼容 Windows 与 POSIX 并避免 npm 包装层开销。
  *
- * @param {{ skip?: boolean, skipReason?: string, cwd?: string }} [options] 执行选项
+ * @param {{ skip?: boolean, skipReason?: string, cwd?: string, timeoutMs?: number }} [options] 执行选项
  * @returns {{ ok: boolean, skipped: boolean, summary: string, output: string }} 测试结果
  */
 export function runUnitTests({
   skip = false,
   skipReason = "按配置跳过",
   cwd = process.cwd(),
+  timeoutMs = TEST_TIMEOUT_MS,
 } = {}) {
   if (skip) {
     return {
@@ -174,18 +180,26 @@ export function runUnitTests({
     };
   }
 
-  const npmCmd = process.platform === "win32" ? "npm.cmd" : "npm";
-  const result = spawnSync(npmCmd, ["test"], {
+  const result = spawnSync(process.execPath, ["--test"], {
     cwd,
     encoding: "utf8",
+    timeout: timeoutMs,
     maxBuffer: 10 * 1024 * 1024,
   });
 
   const combinedOutput = `${result.stdout || ""}\n${result.stderr || ""}`.trim();
-  const passMatch = combinedOutput.match(/ℹ pass (\d+)/);
-  const failMatch = combinedOutput.match(/ℹ fail (\d+)/);
+  const passMatch = combinedOutput.match(/(?:ℹ|#)\s*pass\s+(\d+)/);
+  const failMatch = combinedOutput.match(/(?:ℹ|#)\s*fail\s+(\d+)/);
   const passCount = passMatch ? Number(passMatch[1]) : null;
   const failCount = failMatch ? Number(failMatch[1]) : null;
+
+  if (result.error) {
+    const isTimeout = result.error.code === "ETIMEDOUT";
+    const summary = isTimeout
+      ? `测试执行超时（超过 ${Math.round(timeoutMs / 1000)} 秒）`
+      : `测试进程启动失败（${result.error.message}）`;
+    return { ok: false, skipped: false, summary, output: combinedOutput || result.error.message };
+  }
 
   if (result.status === 0) {
     const summary =
@@ -215,9 +229,9 @@ export function resolveLlmConfig(env = process.env) {
 }
 
 /**
- * 封装 GitHub REST API 请求。
+ * 封装 GitHub REST API 请求，内置超时保护与瞬态错误重试。
  *
- * @param {{ url: string, token: string, method?: string, body?: object, accept?: string }} options 请求参数
+ * @param {{ url: string, token: string, method?: string, body?: object, accept?: string, timeoutMs?: number }} options 请求参数
  * @returns {Promise<{ ok: boolean, status: number, text: string, json: object | null }>} 响应对象
  */
 async function githubRequest({
@@ -226,6 +240,7 @@ async function githubRequest({
   method = "GET",
   body = undefined,
   accept = "application/vnd.github+json",
+  timeoutMs = GITHUB_API_TIMEOUT_MS,
 }) {
   const headers = {
     Accept: accept,
@@ -239,22 +254,45 @@ async function githubRequest({
     headers["Content-Type"] = "application/json";
   }
 
-  const response = await fetch(url, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  const text = await response.text();
-  let json = null;
-  if (accept.includes("json")) {
+  const maxAttempts = 2;
+  let lastError = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      json = text ? JSON.parse(text) : null;
-    } catch {
-      json = null;
+      const response = await fetch(url, {
+        method,
+        headers,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const text = await response.text();
+
+      const isTransientStatus = response.status === 429 || response.status >= 500;
+      if (isTransientStatus && attempt < maxAttempts) {
+        await new Promise((resolve) => setTimeout(resolve, GITHUB_API_RETRY_DELAY_MS));
+        continue;
+      }
+
+      let json = null;
+      if (accept.includes("json")) {
+        try {
+          json = text ? JSON.parse(text) : null;
+        } catch {
+          json = null;
+        }
+      }
+
+      return { ok: response.ok, status: response.status, text, json };
+    } catch (error) {
+      lastError = error;
+      if (attempt < maxAttempts) {
+        await new Promise((resolve) => setTimeout(resolve, GITHUB_API_RETRY_DELAY_MS));
+        continue;
+      }
     }
   }
 
-  return { ok: response.ok, status: response.status, text, json };
+  throw lastError;
 }
 
 /**

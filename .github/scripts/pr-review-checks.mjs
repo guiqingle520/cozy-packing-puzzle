@@ -1,13 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const PURE_LOGIC_MODULES = new Set([
+export const PURE_LOGIC_MODULE_PATHS = Object.freeze([
   "src/geometry.js",
   "src/levels.js",
   "src/daily.js",
   "src/bonus-levels.js",
   "src/rainy-post-office.js",
 ]);
+
+const PURE_LOGIC_MODULES = new Set(PURE_LOGIC_MODULE_PATHS);
 
 const BROWSER_GLOBAL_PATTERN = /\b(window|document|localStorage|sessionStorage|AudioContext|webkitAudioContext)\b/;
 const NON_RUNTIME_ROOT_PREFIXES = new Set([
@@ -82,35 +84,6 @@ export function parseUnifiedDiff(diffText) {
       continue;
     }
 
-    if (line.startsWith("new file mode ")) {
-      currentFile.status = "added";
-      continue;
-    }
-    if (line.startsWith("deleted file mode ")) {
-      currentFile.status = "deleted";
-      continue;
-    }
-    if (line.startsWith("rename from ")) {
-      currentFile.status = "renamed";
-      currentFile.oldPath = line.slice("rename from ".length);
-      continue;
-    }
-    if (line.startsWith("rename to ")) {
-      currentFile.status = "renamed";
-      currentFile.path = line.slice("rename to ".length);
-      continue;
-    }
-    if (line.startsWith("Binary files ") || line === "GIT binary patch") {
-      currentFile.isBinary = true;
-      continue;
-    }
-    if (line.startsWith("--- ") || line.startsWith("+++ ")) {
-      if (line.startsWith("+++ b/")) {
-        currentFile.path = line.slice("+++ b/".length);
-      }
-      continue;
-    }
-
     const hunkMatch = line.match(/^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)$/);
     if (hunkMatch) {
       newLineNum = Number(hunkMatch[3]);
@@ -122,7 +95,23 @@ export function parseUnifiedDiff(diffText) {
       continue;
     }
 
+    // 仅在进入 hunk 前识别文件元信息头，防止把 hunk 内以 -- / ++ 开头的代码行误判为文件头
     if (!currentHunk) {
+      if (line.startsWith("new file mode ")) {
+        currentFile.status = "added";
+      } else if (line.startsWith("deleted file mode ")) {
+        currentFile.status = "deleted";
+      } else if (line.startsWith("rename from ")) {
+        currentFile.status = "renamed";
+        currentFile.oldPath = line.slice("rename from ".length);
+      } else if (line.startsWith("rename to ")) {
+        currentFile.status = "renamed";
+        currentFile.path = line.slice("rename to ".length);
+      } else if (line.startsWith("Binary files ") || line === "GIT binary patch") {
+        currentFile.isBinary = true;
+      } else if (line.startsWith("+++ b/")) {
+        currentFile.path = line.slice("+++ b/".length);
+      }
       continue;
     }
 
@@ -173,7 +162,7 @@ export function isReviewableDiffFile(file) {
  */
 export function formatDiffForPrompt(
   parsedFiles,
-  { maxTotalChars = 48000, maxFileChars = 12000 } = {},
+  { maxTotalChars = 80000, maxFileChars = 20000 } = {},
 ) {
   const sections = [];
   const includedFiles = [];
@@ -255,10 +244,62 @@ function stripJsNonCodePreserveLines(source) {
   let out = "";
   let i = 0;
   let lastTokenChar = ";";
+  const templateBraceStack = [];
+
+  const scanTemplateSegment = () => {
+    while (i < text.length) {
+      if (text[i] === "\\") {
+        out += text[i + 1] === "\n" ? " \n" : "  ";
+        i += 2;
+        continue;
+      }
+      if (text[i] === "`") {
+        out += " ";
+        i += 1;
+        lastTokenChar = ")";
+        return;
+      }
+      if (text[i] === "$" && text[i + 1] === "{") {
+        // 保留模板插值表达式内的代码骨架，防止漏检 `${window.innerWidth}` 等违规调用
+        out += "  ";
+        i += 2;
+        templateBraceStack.push(1);
+        lastTokenChar = "(";
+        return;
+      }
+      out += text[i] === "\n" ? "\n" : " ";
+      i += 1;
+    }
+  };
 
   while (i < text.length) {
     const ch = text[i];
     const next = text[i + 1] || "";
+
+    // 模板字符串插值表达式的花括号配对
+    if (templateBraceStack.length > 0) {
+      if (ch === "{") {
+        templateBraceStack[templateBraceStack.length - 1] += 1;
+        out += ch;
+        lastTokenChar = ch;
+        i += 1;
+        continue;
+      }
+      if (ch === "}") {
+        templateBraceStack[templateBraceStack.length - 1] -= 1;
+        if (templateBraceStack[templateBraceStack.length - 1] === 0) {
+          templateBraceStack.pop();
+          out += " ";
+          i += 1;
+          scanTemplateSegment();
+          continue;
+        }
+        out += ch;
+        lastTokenChar = ch;
+        i += 1;
+        continue;
+      }
+    }
 
     // 单行注释
     if (ch === "/" && next === "/") {
@@ -312,8 +353,8 @@ function stripJsNonCodePreserveLines(source) {
       continue;
     }
 
-    // 字符串与模板字面量
-    if (ch === "\"" || ch === "'" || ch === "`") {
+    // 普通字符串字面量
+    if (ch === "\"" || ch === "'") {
       const quote = ch;
       out += " ";
       i += 1;
@@ -332,6 +373,14 @@ function stripJsNonCodePreserveLines(source) {
         i += 1;
       }
       lastTokenChar = ")";
+      continue;
+    }
+
+    // 模板字面量（保留 `${...}` 内部表达式，仅清空纯文本段）
+    if (ch === "`") {
+      out += " ";
+      i += 1;
+      scanTemplateSegment();
       continue;
     }
 
