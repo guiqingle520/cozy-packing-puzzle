@@ -72,8 +72,21 @@
     <div class="rules-bar" id="rules-bar" aria-live="polite"></div>
 
     <!-- 主游戏画布区域 -->
-    <main class="stage-wrap" aria-label="收纳工作台" tabindex="-1" data-screen-focus>
+    <main class="stage-wrap" aria-label="收纳工作台">
       <canvas id="game-canvas" aria-label="拾光收纳箱游戏画布"></canvas>
+      <div class="kb-stage-layer" id="kb-stage-layer">
+        <div class="kb-tray-list" id="kb-tray-list" role="group" aria-label="待收纳物件"></div>
+        <div
+          id="board-focus-target"
+          class="kb-board-target"
+          tabindex="0"
+          role="application"
+          aria-roledescription="收纳盘网格"
+          aria-label="收纳盘网格，用方向键移动目标箱格，按 Enter 放置或拿起物件，按 R 旋转"
+          data-screen-focus
+        ></div>
+      </div>
+      <p id="kb-live-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
     </main>
 
     <div class="workbench-footer">
@@ -99,7 +112,7 @@
           <span class="btn-lbl">换一箱</span>
         </button>
       </div>
-      <p class="hint-footer">拖动物件放入格子 <span class="keyboard-tip">· 双击或按 <kbd>R</kbd> 旋转</span><span class="touch-tip">· 点选后可以旋转</span></p>
+      <p class="hint-footer">拖动物件放入格子 <span class="keyboard-tip">· 键盘 <kbd>Tab</kbd>/<kbd>Enter</kbd> 选放 · 方向键移格 · <kbd>R</kbd> 旋转 · <kbd>Z</kbd> 撤销</span><span class="touch-tip">· 点选后可以旋转</span></p>
     </div>
   </div>
 
