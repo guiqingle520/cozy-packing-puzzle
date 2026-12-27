@@ -79,3 +79,7 @@ Android 打包由 [GitHub Actions](.github/workflows/build-android.yml) 执行�
   - `ANDROID_KEY_PASSWORD`
 
 网页版由 GitHub Pages 从 `main` 分支根目录自动发布。合并 PR 后即可由云端更新网页。
+
+### 4. 自动 PR 审核智能体
+
+项目内置了基于 OpenAI 兼容接口的自动 PR 审核工作流（[.github/workflows/pr-review.yml](.github/workflows/pr-review.yml)），会自动结合 `npm test`、静态规范检查与 [编码规范](docs/CODING_STANDARDS.md) 输出行内批注与汇总评审，并支持在 PR 评论中输入 `/review` 重新触发或本地执行 `npm run review:pr`。详细配置见 [docs/PR_REVIEW_AGENT.md](docs/PR_REVIEW_AGENT.md)。

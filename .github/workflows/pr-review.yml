@@ -1,0 +1,120 @@
+name: PR Review Agent
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+  issue_comment:
+    types:
+      - created
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "要审核的 PR 编号"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  review-pr:
+    name: Automated PR Review
+    runs-on: ubuntu-latest
+    if: >-
+      (github.event_name == 'pull_request' && !github.event.pull_request.draft) ||
+      (
+        github.event_name == 'issue_comment' &&
+        github.event.issue.pull_request != null &&
+        startsWith(github.event.comment.body, '/review') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      ) ||
+      github.event_name == 'workflow_dispatch'
+
+    steps:
+      - name: Checkout trusted runner scripts
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && github.event.repository.default_branch || '' }}
+          path: .pr-review-runner
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Resolve PR metadata
+        id: pr
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUM_FROM_PR: ${{ github.event.pull_request.number }}
+          PR_NUM_FROM_ISSUE: ${{ github.event.issue.number }}
+          PR_NUM_FROM_INPUT: ${{ inputs.pr_number }}
+        run: |
+          set -euo pipefail
+          PR_NUMBER="${PR_NUM_FROM_PR:-${PR_NUM_FROM_ISSUE:-${PR_NUM_FROM_INPUT}}}"
+          if [[ -z "${PR_NUMBER}" ]]; then
+            echo "::error::无法解析 PR 编号。"
+            exit 1
+          fi
+
+          PR_JSON="$(curl -fsSL \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"
+
+          HEAD_SHA="$(printf '%s' "${PR_JSON}" | node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(d.head?.sha || "");')"
+          HEAD_REPO="$(printf '%s' "${PR_JSON}" | node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(d.head?.repo?.full_name || "");')"
+          IS_SAME_REPO="false"
+          if [[ "${HEAD_REPO}" == "${GITHUB_REPOSITORY}" ]]; then
+            IS_SAME_REPO="true"
+          fi
+
+          echo "number=${PR_NUMBER}" >> "${GITHUB_OUTPUT}"
+          echo "head_sha=${HEAD_SHA}" >> "${GITHUB_OUTPUT}"
+          echo "is_same_repo=${IS_SAME_REPO}" >> "${GITHUB_OUTPUT}"
+
+      - name: Checkout PR workspace (same-repo PRs)
+        if: steps.pr.outputs.is_same_repo == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.pr.outputs.head_sha }}
+          fetch-depth: 0
+          path: workspace
+
+      - name: Checkout base workspace (fork PRs, no untrusted code execution)
+        if: steps.pr.outputs.is_same_repo != 'true'
+        uses: actions/checkout@v4
+        with:
+          path: workspace
+
+      - name: Run PR Review Agent
+        working-directory: workspace
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          TRIGGER_COMMENT_ID: ${{ github.event_name == 'issue_comment' && github.event.comment.id || '' }}
+          SKIP_TESTS: ${{ steps.pr.outputs.is_same_repo != 'true' && 'true' || 'false' }}
+          SKIP_TESTS_REASON: ${{ steps.pr.outputs.is_same_repo != 'true' && 'Fork PR 出于安全原因跳过测试执行，仅进行 Diff 审查' || '' }}
+          SKIP_STATIC_CHECKS: ${{ steps.pr.outputs.is_same_repo != 'true' && 'true' || 'false' }}
+          PR_REVIEW_API_KEY: ${{ secrets.PR_REVIEW_API_KEY || secrets.OPENAI_API_KEY }}
+          PR_REVIEW_BASE_URL: ${{ vars.PR_REVIEW_BASE_URL || secrets.PR_REVIEW_BASE_URL || vars.OPENAI_BASE_URL || secrets.OPENAI_BASE_URL }}
+          PR_REVIEW_MODEL: ${{ vars.PR_REVIEW_MODEL || secrets.PR_REVIEW_MODEL || vars.OPENAI_MODEL || secrets.OPENAI_MODEL }}
+        run: node ../.pr-review-runner/.github/scripts/pr-review-agent.mjs --github

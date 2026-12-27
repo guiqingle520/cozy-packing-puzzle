@@ -8,7 +8,8 @@
     "test": "node --test",
     "build:www": "node build-www.mjs",
     "android:sync": "node build-www.mjs && npx cap sync android",
-    "android:open": "npx cap open android"
+    "android:open": "npx cap open android",
+    "review:pr": "node .github/scripts/pr-review-agent.mjs --local"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",
