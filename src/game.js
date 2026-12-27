@@ -12,6 +12,14 @@ import {
   millisecondsUntilDailyReset,
 } from "./daily.js";
 import {
+  applySnapshotToPieces,
+  createLevelSnapshot,
+  formatSnapshotLabel,
+  hasSnapshotProgress,
+  parseAndValidateSnapshot,
+  SNAPSHOT_STORAGE_KEY,
+} from "./snapshot.js";
+import {
   getPaperPattern,
   roundRectPath,
   drawStorageBox,
@@ -73,6 +81,7 @@ const elTabPanels = {
 const elTabBtns = Array.from(document.querySelectorAll(".handbook-tab"));
 
 const btnStart = document.getElementById("btn-start");
+const btnRestartSnapshot = document.getElementById("btn-restart-snapshot");
 const elStartLabel = document.getElementById("start-label");
 const elDailyTitleLabel = document.getElementById("daily-title-label");
 const btnDailyFromTitle = document.getElementById("btn-daily-from-title");
@@ -267,6 +276,41 @@ function saveProgress(data) {
   } catch {}
 }
 
+function loadSnapshot() {
+  try {
+    const raw = localStorage.getItem(SNAPSHOT_STORAGE_KEY);
+    return parseAndValidateSnapshot(raw, { levels: LEVELS, generateLevel: generateCozyLevel });
+  } catch {
+    return null;
+  }
+}
+
+function saveSnapshot(snapshot) {
+  try {
+    localStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(snapshot));
+  } catch {}
+}
+
+function clearSnapshot() {
+  try {
+    localStorage.removeItem(SNAPSHOT_STORAGE_KEY);
+  } catch {}
+}
+
+function persistActiveSnapshot() {
+  if (levelWon) return;
+  const snapshot = createLevelSnapshot({ level, pieces, moveCount, hintsUsed });
+  if (hasSnapshotProgress(snapshot, level)) {
+    saveSnapshot(snapshot);
+  }
+}
+
+function syncLevelIndexForSnapshot(saved) {
+  if (saved?.snapshot.mode === "story") {
+    levelIndex = Math.max(0, LEVELS.findIndex((l) => l.id === saved.level.id));
+  }
+}
+
 let progress = loadProgress();
 audio.muted = progress.muted;
 audio.bgmEnabled = progress.bgmEnabled;
@@ -305,8 +349,14 @@ function refreshDailyChallenge() {
 }
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) refreshDailyChallenge();
+  if (document.hidden) {
+    persistActiveSnapshot();
+  } else {
+    refreshDailyChallenge();
+  }
 });
+window.addEventListener("pagehide", persistActiveSnapshot);
+window.addEventListener("beforeunload", persistActiveSnapshot);
 window.addEventListener("focus", refreshDailyChallenge);
 window.addEventListener("pageshow", refreshDailyChallenge);
 
@@ -330,7 +380,7 @@ function clearWinTimers() {
 }
 
 // 剧情关和生成关共用装载流程，切关时统一重置运行状态。
-function applyLevelObject(lvlObj, { animateTransition = true, rememberStoryProgress = true } = {}) {
+function applyLevelObject(lvlObj, { animateTransition = true, rememberStoryProgress = true, snapshot = null } = {}) {
   clearWinTimers();
   level = lvlObj;
   postcardReadbackChapterIdx = null;
@@ -340,7 +390,7 @@ function applyLevelObject(lvlObj, { animateTransition = true, rememberStoryProgr
     saveProgress(progress);
   }
 
-  const needsTutorial = level === LEVELS[0] && !progress.firstBoxGuideDone && !progress.completed[level.id];
+  const needsTutorial = !snapshot && level === LEVELS[0] && !progress.firstBoxGuideDone && !progress.completed[level.id];
   tutorial = needsTutorial ? { phase: "drag", pieceId: "onigiri" } : null;
 
   pieces = level.pieces.map((p, i) => ({
@@ -370,6 +420,13 @@ function applyLevelObject(lvlObj, { animateTransition = true, rememberStoryProgr
   moveCount = 0;
   lastPlacedCount = 0;
   ruleStates = new Map();
+
+  if (snapshot) {
+    applySnapshotToPieces(pieces, snapshot);
+    moveCount = snapshot.moveCount;
+    hintsUsed = snapshot.hintsUsed;
+    lastPlacedCount = pieces.filter((p) => p.placed).length;
+  }
 
   elSceneChapter.textContent = level.chapter;
   elSubtitle.textContent = level.title;
@@ -643,6 +700,7 @@ function checkWin() {
   }
 
   levelWon = true;
+  clearSnapshot();
   finishTutorial();
   clearMoveHelp();
   updateCoach();
@@ -845,6 +903,7 @@ function rotatePiece(pieceId) {
       setStoryText(level.intro);
       arrangeTrayPieces();
       updateHud();
+      persistActiveSnapshot();
       checkWin();
     } else {
       p.invalidTimer = 0.28;
@@ -860,6 +919,7 @@ function rotatePiece(pieceId) {
     arrangeTrayPieces();
     vfx.onPieceRotated(p.id, 1);
     afterTrayRotation(p);
+    persistActiveSnapshot();
   }
 }
 
@@ -1053,6 +1113,7 @@ function showHint() {
   audio.playHint();
   haptics.pickup();
   updateHud();
+  persistActiveSnapshot();
 }
 
 // 指针与触屏交互
@@ -1255,6 +1316,7 @@ function finishDrag(event) {
     const worldCells = cells.map(([cx, cy]) => [gx + cx, gy + cy]);
     vfx.onPiecePlaced(p.id, worldCells, br, layout.cellSize, p.accent, ratio);
     updateHud();
+    persistActiveSnapshot();
     checkWin();
   } else if (!nearBoard) {
     if (origPlaced) {
@@ -1271,6 +1333,7 @@ function finishDrag(event) {
       const { cx, cy } = getPieceVisualCenter(p);
       vfx.onPieceReturned(p.id, cx, cy);
       updateHud();
+      persistActiveSnapshot();
     } else {
       arrangeTrayPieces();
       const { cx, cy } = getPieceVisualCenter(p);
@@ -1349,6 +1412,7 @@ function handleNavigateBack() {
   // 4. 若在游戏画面中，退回开屏封面（清理未触发过关定时器并刷新封面按钮进度）
   if (!elTitleOverlay.classList.contains("visible")) {
     clearWinTimers();
+    persistActiveSnapshot();
     refreshTitleScreenButton();
     syncDailyBadges();
     elTitleOverlay.classList.add("visible");
@@ -1398,6 +1462,7 @@ function doUndo() {
   setStoryText(level.intro);
   arrangeTrayPieces();
   updateHud();
+  persistActiveSnapshot();
   const conflict = pieces.every((p) => p.placed) && findRuleConflict();
   if (conflict) {
     explainRuleConflict(conflict, true);
@@ -1649,6 +1714,13 @@ for (const button of document.querySelectorAll("[data-browse-chapters]")) {
 }
 
 function refreshTitleScreenButton() {
+  const saved = loadSnapshot();
+  if (saved) {
+    elStartLabel.textContent = formatSnapshotLabel(saved.snapshot, saved.level);
+    btnRestartSnapshot.classList.remove("hidden");
+    return;
+  }
+  btnRestartSnapshot.classList.add("hidden");
   const savedIdx = progress.lastLevelId
     ? Math.max(0, LEVELS.findIndex((l) => l.id === progress.lastLevelId))
     : 0;
@@ -1662,6 +1734,7 @@ function refreshTitleScreenButton() {
 // 按钮事件绑定
 elBrandHome.addEventListener("click", () => {
   clearWinTimers();
+  persistActiveSnapshot();
   audio.ensure();
   audio.playPickup();
   refreshTitleScreenButton();
@@ -1673,12 +1746,44 @@ btnStart.addEventListener("click", () => {
   audio.ensure();
   audio.playWin();
   haptics.pickup();
+  const saved = loadSnapshot();
+  if (saved) {
+    if (levelWon || level.id !== saved.level.id) {
+      syncLevelIndexForSnapshot(saved);
+      applyLevelObject(saved.level, {
+        animateTransition: false,
+        rememberStoryProgress: false,
+        snapshot: saved.snapshot,
+      });
+    }
+    elTitleOverlay.classList.remove("visible");
+    return;
+  }
   if (level.isGenerated) {
     const savedIdx = progress.lastLevelId
       ? Math.max(0, LEVELS.findIndex((l) => l.id === progress.lastLevelId))
       : 0;
     loadLevel(savedIdx);
   }
+  elTitleOverlay.classList.remove("visible");
+});
+
+btnRestartSnapshot.addEventListener("click", () => {
+  audio.ensure();
+  audio.playUndo();
+  haptics.pickup();
+  const saved = loadSnapshot();
+  clearSnapshot();
+  if (saved) {
+    syncLevelIndexForSnapshot(saved);
+    applyLevelObject(saved.level, {
+      animateTransition: true,
+      rememberStoryProgress: !saved.level.isGenerated,
+    });
+  } else {
+    applyLevelObject(level, { animateTransition: true, rememberStoryProgress: false });
+  }
+  refreshTitleScreenButton();
   elTitleOverlay.classList.remove("visible");
 });
 
@@ -1772,6 +1877,7 @@ bindDockAction(btnCoachDismiss, () => {
 btnReset.addEventListener("click", () => {
   audio.playUndo();
   haptics.pickup();
+  clearSnapshot();
   applyLevelObject(level, { animateTransition: false, rememberStoryProgress: false });
 });
 btnNewRandom.addEventListener("click", () => {
@@ -1798,6 +1904,7 @@ btnReplay.addEventListener("click", () => {
     openChapters("postcards");
     return;
   }
+  clearSnapshot();
   applyLevelObject(level, { animateTransition: true, rememberStoryProgress: false });
 });
 
@@ -2055,13 +2162,23 @@ function render(ts) {
   requestAnimationFrame(render);
 }
 
-// 启动并恢复上次游玩章节
+// 启动并恢复未完成快照或上次游玩章节
+const initialSnapshot = loadSnapshot();
 const startIdx = progress.lastLevelId
   ? Math.max(0, LEVELS.findIndex((l) => l.id === progress.lastLevelId))
   : 0;
 refreshTitleScreenButton();
 refreshDailyChallenge();
 resizeCanvas();
-loadLevel(startIdx, { animateTransition: false });
+if (initialSnapshot) {
+  syncLevelIndexForSnapshot(initialSnapshot);
+  applyLevelObject(initialSnapshot.level, {
+    animateTransition: false,
+    rememberStoryProgress: false,
+    snapshot: initialSnapshot.snapshot,
+  });
+} else {
+  loadLevel(startIdx, { animateTransition: false });
+}
 requestAnimationFrame(render);
 void showAndroidUpdate();

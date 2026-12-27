@@ -1,0 +1,260 @@
+import { canonicalizeCells, rotateCells } from "./geometry.js";
+
+export const SNAPSHOT_VERSION = 1;
+export const SNAPSHOT_STORAGE_KEY = "cozy_pack_snapshot_v1";
+
+const VALID_MODES = new Set(["story", "daily", "random"]);
+const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * 构建当前未完成关卡的可序列化快照对象。
+ *
+ * @param {object} options 快照构建参数
+ * @param {object} options.level 当前关卡对象
+ * @param {Array<object>} options.pieces 当前运行时物件数组
+ * @param {number} [options.moveCount=0] 当前步数
+ * @param {number} [options.hintsUsed=0] 当前提示次数
+ * @param {number} [options.savedAt=Date.now()] 保存时间戳（毫秒）
+ * @returns {object} 带版本号的关卡快照
+ */
+export function createLevelSnapshot({
+  level,
+  pieces,
+  moveCount = 0,
+  hintsUsed = 0,
+  savedAt = Date.now(),
+}) {
+  const mode = level.isGenerated
+    ? (level.genMode === "daily" ? "daily" : "random")
+    : "story";
+
+  const snapshot = {
+    version: SNAPSHOT_VERSION,
+    mode,
+    levelId: mode === "story" ? level.id : null,
+    dateKey: mode === "daily" ? level.dateKey : null,
+    seed: mode === "random" ? level.seed : null,
+    moveCount: Number.isInteger(moveCount) && moveCount >= 0 ? moveCount : 0,
+    hintsUsed: Number.isInteger(hintsUsed) && hintsUsed >= 0 ? hintsUsed : 0,
+    savedAt: Number.isFinite(savedAt) ? savedAt : Date.now(),
+    pieces: pieces.map((piece) => ({
+      id: piece.id,
+      rot: ((piece.rot % 4) + 4) % 4,
+      placed: Boolean(piece.placed),
+      gridX: piece.placed ? piece.gridX : 0,
+      gridY: piece.placed ? piece.gridY : 0,
+      cellsSignature: canonicalizeCells(piece.cells),
+    })),
+  };
+
+  return snapshot;
+}
+
+/**
+ * 判断快照是否包含实际操作进度（有摆放、步数、提示或旋转变化）。
+ *
+ * @param {object | null} snapshot 快照对象
+ * @param {object | null} level 对应关卡对象
+ * @returns {boolean} 是否值得保存为断点续玩快照
+ */
+export function hasSnapshotProgress(snapshot, level) {
+  if (!snapshot || !level || !Array.isArray(snapshot.pieces)) {
+    return false;
+  }
+  if (snapshot.moveCount > 0 || snapshot.hintsUsed > 0) {
+    return true;
+  }
+  if (snapshot.pieces.some((piece) => piece.placed)) {
+    return true;
+  }
+  const initialRotById = new Map(
+    (level.pieces || []).map((piece) => [piece.id, ((piece.initRot || 0) % 4 + 4) % 4]),
+  );
+  return snapshot.pieces.some((piece) => {
+    const initRot = initialRotById.get(piece.id);
+    return initRot !== undefined && piece.rot !== initRot;
+  });
+}
+
+/**
+ * 根据快照元数据解析对应的关卡对象。
+ *
+ * @param {object} snapshot 已初步校验结构的快照对象
+ * @param {object} context 解析依赖
+ * @param {Array<object>} context.levels 剧情关卡列表
+ * @param {Function} context.generateLevel 生成关卡函数
+ * @returns {object | null} 对应的关卡对象，无法解析时返回 null
+ */
+export function resolveSnapshotLevel(snapshot, { levels, generateLevel }) {
+  if (!snapshot || typeof snapshot !== "object" || !VALID_MODES.has(snapshot.mode)) {
+    return null;
+  }
+
+  if (snapshot.mode === "story") {
+    if (!Number.isInteger(snapshot.levelId)) {
+      return null;
+    }
+    return levels.find((lvl) => lvl.id === snapshot.levelId) || null;
+  }
+
+  if (snapshot.mode === "daily") {
+    if (typeof snapshot.dateKey !== "string" || !DATE_KEY_PATTERN.test(snapshot.dateKey)) {
+      return null;
+    }
+    return generateLevel({ mode: "daily", dateKey: snapshot.dateKey });
+  }
+
+  if (snapshot.mode === "random") {
+    if (!Number.isInteger(snapshot.seed) || snapshot.seed < 0) {
+      return null;
+    }
+    return generateLevel({ mode: "random", seed: snapshot.seed });
+  }
+
+  return null;
+}
+
+/**
+ * 解析并严格校验本地存储中的关卡快照。
+ * 任何版本不匹配、JSON 损坏、形状变化、越界、碰撞或重叠都会安全返回 null。
+ *
+ * @param {string | object | null} raw 原始 JSON 字符串或对象
+ * @param {object} context 解析依赖
+ * @param {Array<object>} context.levels 剧情关卡列表
+ * @param {Function} context.generateLevel 生成关卡函数
+ * @returns {{ snapshot: object, level: object } | null} 校验通过的快照与关卡对象
+ */
+export function parseAndValidateSnapshot(raw, { levels, generateLevel }) {
+  if (!raw) {
+    return null;
+  }
+
+  let parsed = raw;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+
+  if (!parsed || typeof parsed !== "object") {
+    return null;
+  }
+  if (parsed.version !== SNAPSHOT_VERSION || !VALID_MODES.has(parsed.mode)) {
+    return null;
+  }
+  if (!Number.isInteger(parsed.moveCount) || parsed.moveCount < 0) {
+    return null;
+  }
+  if (!Number.isInteger(parsed.hintsUsed) || parsed.hintsUsed < 0) {
+    return null;
+  }
+  if (!Array.isArray(parsed.pieces)) {
+    return null;
+  }
+
+  let level = null;
+  try {
+    level = resolveSnapshotLevel(parsed, { levels, generateLevel });
+  } catch {
+    return null;
+  }
+  if (!level || !Array.isArray(level.pieces) || parsed.pieces.length !== level.pieces.length) {
+    return null;
+  }
+
+  const levelPieceMap = new Map(level.pieces.map((piece) => [piece.id, piece]));
+  const blocked = new Set((level.blocked || []).map((cell) => `${cell.x},${cell.y}`));
+  const occupied = new Set();
+  const seenIds = new Set();
+
+  for (const item of parsed.pieces) {
+    if (!item || typeof item !== "object" || typeof item.id !== "string") {
+      return null;
+    }
+    if (seenIds.has(item.id)) {
+      return null;
+    }
+    const def = levelPieceMap.get(item.id);
+    if (!def) {
+      return null;
+    }
+    seenIds.add(item.id);
+
+    if (item.cellsSignature !== canonicalizeCells(def.cells)) {
+      return null;
+    }
+    if (!Number.isInteger(item.rot) || item.rot < 0 || item.rot > 3) {
+      return null;
+    }
+    if (typeof item.placed !== "boolean") {
+      return null;
+    }
+    if (!Number.isInteger(item.gridX) || !Number.isInteger(item.gridY)) {
+      return null;
+    }
+
+    if (item.placed) {
+      const rotated = rotateCells(def.cells, item.rot);
+      for (const [cx, cy] of rotated) {
+        const wx = item.gridX + cx;
+        const wy = item.gridY + cy;
+        if (wx < 0 || wy < 0 || wx >= level.cols || wy >= level.rows) {
+          return null;
+        }
+        const key = `${wx},${wy}`;
+        if (blocked.has(key) || occupied.has(key)) {
+          return null;
+        }
+        occupied.add(key);
+      }
+    }
+  }
+
+  if (seenIds.size !== level.pieces.length) {
+    return null;
+  }
+
+  return { snapshot: parsed, level };
+}
+
+/**
+ * 将已校验的快照状态恢复到当前关卡的运行时物件数组中。
+ *
+ * @param {Array<object>} pieces 运行时物件数组（原地更新位置/旋转/放置标志）
+ * @param {object} snapshot 已校验的快照对象
+ */
+export function applySnapshotToPieces(pieces, snapshot) {
+  const byId = new Map(snapshot.pieces.map((item) => [item.id, item]));
+  for (const piece of pieces) {
+    const saved = byId.get(piece.id);
+    if (!saved) {
+      continue;
+    }
+    piece.rot = saved.rot;
+    piece.placed = saved.placed;
+    piece.gridX = saved.placed ? saved.gridX : 0;
+    piece.gridY = saved.placed ? saved.gridY : 0;
+  }
+}
+
+/**
+ * 生成封面「继续整理」按钮的文案。
+ *
+ * @param {object} snapshot 已校验的快照对象
+ * @param {object} level 对应关卡对象
+ * @returns {string} 按钮展示文案
+ */
+export function formatSnapshotLabel(snapshot, level) {
+  if (!snapshot || !level) {
+    return "打开第一只箱子";
+  }
+  if (snapshot.mode === "daily") {
+    return `继续整理 · 每日 ${snapshot.dateKey}`;
+  }
+  if (snapshot.mode === "random") {
+    return `继续整理 · ${level.title}`;
+  }
+  return `继续整理 · ${level.chapter} ${level.title}`;
+}
