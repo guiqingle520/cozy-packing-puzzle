@@ -6,7 +6,7 @@
 
 ## 游戏特色
 
-- **16 个四季剧情关卡 +「每日一箱」&「随心禅模式」**：除春至冬 16 章手工剧情关卡外，内置基于日期种子的「📅 每日一箱」（全球同题、连续打卡统计）与无限生成的「🎲 随心禅模式」，均 100% 保证严丝合缝有解并自动生成合理软规则。
+- **16 个四季剧情关卡 +「每日一箱」&「随心禅模式」**：除春至冬 16 章手工剧情关卡外，内置基于日期种子的「📅 每日一箱」（全球同题、北京时间每日 0 点更新并计算连续打卡）与无限生成的「🎲 随心禅模式」，均 100% 保证严丝合缝有解并自动生成合理软规则。
 - **全物件专属手绘插画与四季动态天气特效**：零外部图片依赖，纯 Canvas 绘制全部 119 件生活小物专属插画（狐狸面具、手冲滤杯、黑胶唱片、滑雪护目镜、小章鱼香肠等），搭配 6 套随章节切换的季节粒子氛围（樱花花瓣、听雨细丝、猫窝暖尘、夏夜萤火、秋枫蒸汽、冬日初雪）、丝滑旋转回弹物理与 2.5D 盖箱彩带庆祝特效。
 - **三合一「拾光手册」收集系统**：包含「🗂️ 章节目录」、「💌 时光明信片」（随时翻阅已通关章节的完整故事与邮戳印章）以及「✨ 小物图鉴」（实时手绘缩略图与治愈物件小语）。
 - **生成式八音盒 BGM & 场景白噪音**：纯 Web Audio API 实时合成温暖稀疏的五声八音盒背景旋律，并随场景自适应切换粉红噪声滤波环境音（窗外细雨、猫咪呼噜、夏夜海风、壁炉暖响、晨间微风），支持音乐与交互音效独立开关及后台自动静音省电。
@@ -57,15 +57,17 @@ cd android
 ./gradlew assembleDebug
 ```
 
-### 3. GitHub Actions 自动打包
+### 3. 云端打包与发布
 
-仓库已配置 [`.github/workflows/build-android.yml`](.github/workflows/build-android.yml)：
+Android 打包由 [GitHub Actions](.github/workflows/build-android.yml) 执行，每次构建都先运行 `npm test`。
 
-- **日常构建**：推送到 `main` 或发起 PR 时自动同步 Capacitor 资源并构建 Debug APK，产物保存为 Actions Artifact（保留 30 天）。
-- **手动触发**：在 GitHub Actions 页面点击 **Run workflow**，可按需选择 `debug` / `release` / `both`。
-- **发版构建**：推送 `v*` 标签（如 `git tag v1.0.0 && git push origin v1.0.0`）时自动打包并发布 GitHub Release。
-- **可选 Release 签名**：在仓库 **Settings → Secrets and variables → Actions** 中配置以下 4 个 Secrets 后，Release APK 将自动签名：
+- 推送到 `main` 或向 `main` 发起 PR 时，Actions 自动同步 Capacitor 资源并构建 Debug APK。Actions Artifact 保留 30 天。
+- 在 Actions 页面点击 **Run workflow**，可手动选择 `debug`、`release` 或 `both`。从普通分支手动构建时，缺少签名配置的 Release APK 可作为未签名 Artifact 下载。
+- 推送 `v*` 标签时，签名与签名校验都通过的 Release APK 才会上传到 GitHub Releases。缺少 APK 或签名配置也会中止发版。
+- 正式发版需要在仓库 **Settings → Secrets and variables → Actions** 中配置以下四项。
   - `ANDROID_KEYSTORE_BASE64`（Keystore 文件的 Base64 编码）
   - `ANDROID_KEYSTORE_PASSWORD`
   - `ANDROID_KEY_ALIAS`
   - `ANDROID_KEY_PASSWORD`
+
+网页版由 GitHub Pages 从 `main` 分支根目录自动发布。合并 PR 后即可由云端更新网页。

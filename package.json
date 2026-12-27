@@ -5,6 +5,7 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "test": "node --test",
     "build:www": "node build-www.mjs",
     "android:sync": "node build-www.mjs && npx cap sync android",
     "android:open": "npx cap open android"
