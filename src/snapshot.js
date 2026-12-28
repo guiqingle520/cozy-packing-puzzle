@@ -6,6 +6,10 @@ export const SNAPSHOT_STORAGE_KEY = "cozy_pack_snapshot_v1";
 const VALID_MODES = new Set(["story", "daily", "random"]);
 const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
+function normalizeRotation(rot) {
+  return (((Number.isInteger(rot) ? rot : 0) % 4) + 4) % 4;
+}
+
 /**
  * 构建当前未完成关卡的可序列化快照对象。
  *
@@ -39,7 +43,8 @@ export function createLevelSnapshot({
     savedAt: Number.isFinite(savedAt) ? savedAt : Date.now(),
     pieces: pieces.map((piece) => ({
       id: piece.id,
-      rot: ((piece.rot % 4) + 4) % 4,
+      rot: normalizeRotation(piece.rot),
+      baseRot: normalizeRotation(piece.baseRot ?? piece.initRot ?? 0),
       placed: Boolean(piece.placed),
       gridX: piece.placed ? piece.gridX : 0,
       gridY: piece.placed ? piece.gridY : 0,
@@ -51,13 +56,15 @@ export function createLevelSnapshot({
 }
 
 /**
- * 判断快照是否包含实际操作进度（有摆放、步数、提示或旋转变化）。
+ * 判断快照是否包含实际操作进度（有摆放、步数、提示或相对开局朝向的旋转变化）。
  *
  * @param {object | null} snapshot 快照对象
  * @param {object | null} level 对应关卡对象
+ * @param {object} [options] 额外判定选项
+ * @param {Function} [options.resolveInitialRot] 缺省 baseRot 时用于计算开局基准朝向的回调
  * @returns {boolean} 是否值得保存为断点续玩快照
  */
-export function hasSnapshotProgress(snapshot, level) {
+export function hasSnapshotProgress(snapshot, level, { resolveInitialRot } = {}) {
   if (!snapshot || !level || !Array.isArray(snapshot.pieces)) {
     return false;
   }
@@ -67,13 +74,42 @@ export function hasSnapshotProgress(snapshot, level) {
   if (snapshot.pieces.some((piece) => piece.placed)) {
     return true;
   }
-  const initialRotById = new Map(
-    (level.pieces || []).map((piece) => [piece.id, ((piece.initRot || 0) % 4 + 4) % 4]),
-  );
+  const levelPieceById = new Map((level.pieces || []).map((piece) => [piece.id, piece]));
   return snapshot.pieces.some((piece) => {
-    const initRot = initialRotById.get(piece.id);
-    return initRot !== undefined && piece.rot !== initRot;
+    const def = levelPieceById.get(piece.id);
+    if (!def) {
+      return false;
+    }
+    const initRot = Number.isInteger(piece.baseRot)
+      ? normalizeRotation(piece.baseRot)
+      : normalizeRotation(
+        typeof resolveInitialRot === "function" ? resolveInitialRot(def) : (def.initRot || 0),
+      );
+    return normalizeRotation(piece.rot) !== initRot;
   });
+}
+
+/**
+ * 判断两份快照是否指向同一关卡实例。
+ *
+ * @param {object | null} snapshotA 快照 A
+ * @param {object | null} snapshotB 快照 B
+ * @returns {boolean} 是否属于同一模式与同一关卡标识
+ */
+export function isSameSnapshotTarget(snapshotA, snapshotB) {
+  if (!snapshotA || !snapshotB || snapshotA.mode !== snapshotB.mode) {
+    return false;
+  }
+  if (snapshotA.mode === "story") {
+    return snapshotA.levelId === snapshotB.levelId;
+  }
+  if (snapshotA.mode === "daily") {
+    return snapshotA.dateKey === snapshotB.dateKey;
+  }
+  if (snapshotA.mode === "random") {
+    return snapshotA.seed === snapshotB.seed;
+  }
+  return false;
 }
 
 /**
@@ -188,6 +224,12 @@ export function parseAndValidateSnapshot(raw, { levels, generateLevel }) {
     if (!Number.isInteger(item.rot) || item.rot < 0 || item.rot > 3) {
       return null;
     }
+    if (
+      item.baseRot !== undefined &&
+      (!Number.isInteger(item.baseRot) || item.baseRot < 0 || item.baseRot > 3)
+    ) {
+      return null;
+    }
     if (typeof item.placed !== "boolean") {
       return null;
     }
@@ -233,6 +275,9 @@ export function applySnapshotToPieces(pieces, snapshot) {
       continue;
     }
     piece.rot = saved.rot;
+    if (Number.isInteger(saved.baseRot)) {
+      piece.baseRot = saved.baseRot;
+    }
     piece.placed = saved.placed;
     piece.gridX = saved.placed ? saved.gridX : 0;
     piece.gridY = saved.placed ? saved.gridY : 0;

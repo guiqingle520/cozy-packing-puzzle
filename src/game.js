@@ -1,4 +1,9 @@
-import { getThemePostcardProgress, LEVEL_GROUPS, LEVELS } from "./levels.js";
+import {
+  getInitialPieceRotation,
+  getThemePostcardProgress,
+  LEVEL_GROUPS,
+  LEVELS,
+} from "./levels.js";
 import {
   areCellsAdjacent,
   areShapesEquivalent,
@@ -17,6 +22,7 @@ import {
   formatSnapshotLabel,
   hasSnapshotProgress,
   isRuntimeMatchingSnapshot,
+  isSameSnapshotTarget,
   parseAndValidateSnapshot,
   resolveDailyEntry,
   SNAPSHOT_STORAGE_KEY,
@@ -157,6 +163,7 @@ let coachHelp = null;
 let coachDisplay = null;
 let rejectedDrop = null;
 let levelWon = false;
+let hasOwnedSnapshot = false;
 let winAnim = 0;
 let winTimers = [];
 let decorPulse = {};
@@ -278,10 +285,33 @@ function saveProgress(data) {
   } catch {}
 }
 
+function isFirstBoxGuideEligible(lvlObj) {
+  return Boolean(
+    lvlObj &&
+    !lvlObj.isGenerated &&
+    lvlObj.id === LEVELS[0].id &&
+    !progress.firstBoxGuideDone &&
+    !progress.completed[lvlObj.id],
+  );
+}
+
 function loadSnapshot() {
   try {
     const raw = localStorage.getItem(SNAPSHOT_STORAGE_KEY);
-    return parseAndValidateSnapshot(raw, { levels: LEVELS, generateLevel: generateCozyLevel });
+    const restored = parseAndValidateSnapshot(raw, {
+      levels: LEVELS,
+      generateLevel: generateCozyLevel,
+    });
+    if (!restored) return null;
+    const firstBoxGuide = isFirstBoxGuideEligible(restored.level);
+    const hasProgress = hasSnapshotProgress(restored.snapshot, restored.level, {
+      resolveInitialRot: (piece) => getInitialPieceRotation(piece, { firstBoxGuide }),
+    });
+    if (!hasProgress) {
+      clearSnapshot();
+      return null;
+    }
+    return restored;
   } catch {
     return null;
   }
@@ -290,10 +320,12 @@ function loadSnapshot() {
 function saveSnapshot(snapshot) {
   try {
     localStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(snapshot));
+    hasOwnedSnapshot = true;
   } catch {}
 }
 
 function clearSnapshot() {
+  hasOwnedSnapshot = false;
   try {
     localStorage.removeItem(SNAPSHOT_STORAGE_KEY);
   } catch {}
@@ -304,7 +336,23 @@ function persistActiveSnapshot() {
   const snapshot = createLevelSnapshot({ level, pieces, moveCount, hintsUsed });
   if (hasSnapshotProgress(snapshot, level)) {
     saveSnapshot(snapshot);
+    return;
   }
+  if (!hasOwnedSnapshot) return;
+  try {
+    const raw = localStorage.getItem(SNAPSHOT_STORAGE_KEY);
+    if (!raw) {
+      hasOwnedSnapshot = false;
+      return;
+    }
+    const existing = parseAndValidateSnapshot(raw, {
+      levels: LEVELS,
+      generateLevel: generateCozyLevel,
+    });
+    if (!existing || isSameSnapshotTarget(existing.snapshot, snapshot)) {
+      clearSnapshot();
+    }
+  } catch {}
 }
 
 function syncLevelIndexForSnapshot(saved) {
@@ -392,20 +440,23 @@ function applyLevelObject(lvlObj, { animateTransition = true, rememberStoryProgr
     saveProgress(progress);
   }
 
-  const needsTutorial = !snapshot && level === LEVELS[0] && !progress.firstBoxGuideDone && !progress.completed[level.id];
-  tutorial = needsTutorial ? { phase: "drag", pieceId: "onigiri" } : null;
+  const useFirstBoxGuide = isFirstBoxGuideEligible(level);
 
-  pieces = level.pieces.map((p, i) => ({
-    ...p,
-    rot: needsTutorial ? firstBoxRotation(p) : p.initRot || 0,
-    placed: false,
-    gridX: 0,
-    gridY: 0,
-    traySlot: i,
-    trayX: 0,
-    trayY: 0,
-    invalidTimer: 0,
-  }));
+  pieces = level.pieces.map((p, i) => {
+    const baseRot = getInitialPieceRotation(p, { firstBoxGuide: useFirstBoxGuide });
+    return {
+      ...p,
+      baseRot,
+      rot: baseRot,
+      placed: false,
+      gridX: 0,
+      gridY: 0,
+      traySlot: i,
+      trayX: 0,
+      trayY: 0,
+      invalidTimer: 0,
+    };
+  });
 
   undoStack = [];
   selectedId = null;
@@ -416,6 +467,7 @@ function applyLevelObject(lvlObj, { animateTransition = true, rememberStoryProgr
   lastClick = { id: null, time: 0 };
   canvas.classList.remove("dragging");
   levelWon = false;
+  hasOwnedSnapshot = Boolean(snapshot);
   winAnim = 0;
   decorPulse = {};
   hintsUsed = 0;
@@ -429,6 +481,8 @@ function applyLevelObject(lvlObj, { animateTransition = true, rememberStoryProgr
     hintsUsed = snapshot.hintsUsed;
     lastPlacedCount = pieces.filter((p) => p.placed).length;
   }
+
+  tutorial = useFirstBoxGuide ? resolveFirstBoxTutorial(pieces) : null;
 
   elSceneChapter.textContent = level.chapter;
   elSubtitle.textContent = level.title;
@@ -948,10 +1002,18 @@ function afterTrayRotation(piece) {
   updateCoach();
 }
 
-function firstBoxRotation(piece) {
-  if (piece.id === "onigiri") return piece.solution.rot;
-  if (piece.id === "tamago") return (piece.solution.rot + 3) % 4;
-  return piece.initRot || 0;
+function resolveFirstBoxTutorial(runtimePieces) {
+  const onigiri = runtimePieces.find((p) => p.id === "onigiri");
+  if (onigiri && !onigiri.placed) {
+    return { phase: "drag", pieceId: onigiri.id };
+  }
+  const next = runtimePieces.find((p) => !p.placed && p.id === "tamago")
+    || runtimePieces.find((p) => !p.placed);
+  if (!next) return null;
+  return {
+    phase: turnsToMatch(next, referencePlacement(next)) ? "rotate" : "fit",
+    pieceId: next.id,
+  };
 }
 
 function referencePlacement(piece) {
