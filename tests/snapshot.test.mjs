@@ -311,3 +311,42 @@ test("snapshot: 重来清空快照、通关后重玩或跨日进入每日一箱�
   assert.equal(afterWinEntry.action, "fresh");
   assert.equal(afterWinEntry.level.dateKey, todayKey);
 });
+
+test("snapshot: 存储受限时保留内存中的同日进度，且 isSnapshotForDaily 校验非法输入", () => {
+  const todayKey = "2026-12-27";
+  const todayLevel = generateCozyLevel({ mode: "daily", dateKey: todayKey });
+  const pieces = cloneRuntimePieces(todayLevel);
+  pieces[0].placed = true;
+  pieces[0].gridX = pieces[0].solution.x;
+  pieces[0].gridY = pieces[0].solution.y;
+  pieces[0].rot = pieces[0].solution.rot;
+
+  // 存储不可用（saved: null）但内存中同日每日箱已有进度，应沿用当前棋盘与计数
+  const fallbackKeep = resolveDailyEntry({
+    todayKey,
+    saved: null,
+    currentLevel: todayLevel,
+    currentPieces: pieces,
+    moveCount: 2,
+    hintsUsed: 1,
+    levelWon: false,
+    generateLevel: generateCozyLevel,
+  });
+  assert.equal(fallbackKeep.action, "keep");
+  assert.equal(fallbackKeep.level, todayLevel);
+  assert.equal(fallbackKeep.snapshot.moveCount, 2);
+  assert.equal(fallbackKeep.snapshot.hintsUsed, 1);
+
+  // isSnapshotForDaily 面对空值、非字符串日期或非 daily 模式应安全返回 false
+  const storySnap = createLevelSnapshot({
+    level: LEVELS[0],
+    pieces: cloneRuntimePieces(LEVELS[0]),
+    moveCount: 1,
+    hintsUsed: 0,
+  });
+  assert.equal(isSnapshotForDaily(null, todayKey), false);
+  assert.equal(isSnapshotForDaily(undefined, todayKey), false);
+  assert.equal(isSnapshotForDaily({ mode: "daily", dateKey: todayKey }, null), false);
+  assert.equal(isSnapshotForDaily({ mode: "daily", dateKey: todayKey }, 20261227), false);
+  assert.equal(isSnapshotForDaily(storySnap, todayKey), false);
+});

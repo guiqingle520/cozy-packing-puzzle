@@ -376,7 +376,7 @@ export function resolveDailyEntry({
       hintsUsed,
     });
     if (hasSnapshotProgress(currentSnapshot, currentLevel)) {
-      return { action: "keep", level: currentLevel, snapshot: null };
+      return { action: "keep", level: currentLevel, snapshot: currentSnapshot };
     }
   }
 

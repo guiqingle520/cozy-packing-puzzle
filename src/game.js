@@ -454,9 +454,6 @@ function loadLevel(idx, opts = {}) {
 
 function startDailyMode() {
   const todayKey = getTodayDateKey();
-  if (!levelWon && level.isGenerated && level.genMode === "daily" && level.dateKey === todayKey) {
-    persistActiveSnapshot();
-  }
   const entry = resolveDailyEntry({
     todayKey,
     saved: loadSnapshot(),
@@ -1359,6 +1356,9 @@ function finishDrag(event) {
       arrangeTrayPieces();
       const { cx, cy } = getPieceVisualCenter(p);
       vfx.onPieceReturned(p.id, cx, cy);
+      if (p.rot !== origRot) {
+        persistActiveSnapshot();
+      }
     }
   } else {
     p.placed = origPlaced;
@@ -1374,6 +1374,9 @@ function finishDrag(event) {
     vfx.onPieceInvalid(p.id, eff.x, eff.y);
     explainRejectedDrop(p, issue);
     updateHud();
+    if (!origPlaced && p.rot !== origRot) {
+      persistActiveSnapshot();
+    }
   }
 
   const { cx, cy } = getPieceVisualCenter(p);
