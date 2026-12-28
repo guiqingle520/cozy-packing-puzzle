@@ -1106,4 +1106,23 @@ export function getThemePostcardProgress(group, completed) {
   return { unlocked, count, total, isComplete: count === total };
 }
 
+/**
+ * 计算物件在关卡开局时的初始旋转角度（0~3）。
+ * 首关引导启用时，「三角饭团盒」对齐参考解以便练习拖放，
+ * 「厚蛋玉子烧」预留顺时针旋转 1 次的角度以便练习旋转。
+ *
+ * @param {object} piece 关卡物件定义
+ * @param {object} [options] 初始朝向配置
+ * @param {boolean} [options.firstBoxGuide=false] 是否启用首关引导初始朝向
+ * @returns {number} 归一化到 0~3 的初始旋转角度
+ */
+export function getInitialPieceRotation(piece, { firstBoxGuide = false } = {}) {
+  const rawRot = firstBoxGuide && piece.id === "onigiri"
+    ? piece.solution.rot
+    : firstBoxGuide && piece.id === "tamago"
+      ? piece.solution.rot + 3
+      : (piece.initRot || 0);
+  return ((rawRot % 4) + 4) % 4;
+}
+
 export { rotateCells, getShapeSize } from "./geometry.js";
