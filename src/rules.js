@@ -141,16 +141,19 @@ export function evaluateLevelRule(
  *
  * @param {object} level 当前关卡对象
  * @param {Array<object>} pieces 当前运行时物件列表
+ * @param {string | null} [excludedPieceId=null] 正在被键盘拿起的已放置物件 ID（视为未落盘）
  * @returns {{ allPlaced: boolean, allRulesOk: boolean, isWin: boolean }} 过关判定快照
  */
-export function evaluateLevelCompletion(level, pieces) {
-  const allPlaced = pieces.length > 0 && pieces.every((piece) => piece.placed);
+export function evaluateLevelCompletion(level, pieces, excludedPieceId = null) {
+  const allPlaced = pieces.length > 0 && pieces.every(
+    (piece) => piece.placed && piece.id !== excludedPieceId,
+  );
   if (!allPlaced) {
     return { allPlaced: false, allRulesOk: false, isWin: false };
   }
   const rules = level.rules || [];
   const allRulesOk = rules.every(
-    (rule) => evaluateLevelRule(rule, { level, pieces }).status === "ok",
+    (rule) => evaluateLevelRule(rule, { level, pieces, excludedPieceId }).status === "ok",
   );
   return { allPlaced: true, allRulesOk, isWin: allRulesOk };
 }

@@ -39,11 +39,21 @@ function createRuntimePieces(level, { tutorialFirstBox = false } = {}) {
       gridX: 0,
       gridY: 0,
       traySlot: idx,
-      trayX: (idx % 2) * 120,
-      trayY: Math.floor(idx / 2) * 110,
-      trayCellSize: 40,
     };
   });
+}
+
+function createTwoColTrayLayout(pieces) {
+  return new Map(
+    pieces.map((piece, idx) => [
+      piece.id,
+      {
+        x: (idx % 2) * 120,
+        y: Math.floor(idx / 2) * 110,
+        cellSize: 40,
+      },
+    ]),
+  );
 }
 
 function stepCursorTo(kbState, level, pieces, targetX, targetY) {
@@ -191,18 +201,19 @@ test("keyboard: 箱沿钳制、旋转重钳制、棋盘拾取移动与 Escape �
   assert.equal(kbState.zone, "board");
 });
 
-test("keyboard: 托盘二维方向键导航、循环切件与固定障碍非法落点提示", () => {
+test("keyboard: 托盘二维方向键导航、正反向循环切件与固定障碍非法落点提示", () => {
   const level2 = LEVELS[1]; // (0, 0) 为固定障碍蝴蝶结餐巾
   const pieces = createRuntimePieces(level2);
+  const trayLayout = createTwoColTrayLayout(pieces);
   const kbState = createKeyboardState();
   resetKeyboardForLevel(kbState, pieces);
   kbState.active = true;
 
   // 二维托盘导航：第 0 槽 -> 向右第 1 槽 -> 向下第 3 槽 -> 向左第 2 槽
   assert.equal(kbState.trayPieceId, pieces[0].id);
-  assert.equal(navigateTrayPiece(kbState, pieces, "right")?.id, pieces[1].id);
-  assert.equal(navigateTrayPiece(kbState, pieces, "down")?.id, pieces[3].id);
-  assert.equal(navigateTrayPiece(kbState, pieces, "left")?.id, pieces[2].id);
+  assert.equal(navigateTrayPiece(kbState, { pieces, direction: "right", trayLayout })?.id, pieces[1].id);
+  assert.equal(navigateTrayPiece(kbState, { pieces, direction: "down", trayLayout })?.id, pieces[3].id);
+  assert.equal(navigateTrayPiece(kbState, { pieces, direction: "left", trayLayout })?.id, pieces[2].id);
 
   // 拿起物件落在 (0, 0) 障碍格上应提示 blocked 冲突
   beginKeyboardCarryFromTray(kbState, { level: level2, pieces, pieceId: pieces[0].id });
@@ -216,45 +227,81 @@ test("keyboard: 托盘二维方向键导航、循环切件与固定障碍非法�
   const cycled = cycleKeyboardPiece(kbState, { level: level2, pieces, step: 1 });
   assert.equal(cycled?.id, pieces[1].id);
   assert.equal(kbState.carry?.pieceId, pieces[1].id);
+
+  // 当当前物件已放置（不在 unplaced 中）时，反向切件 [ 应落在末件、正向 ] 落在首件
+  cancelKeyboardCarry(kbState, pieces);
+  pieces[0].placed = true;
+  kbState.zone = "board";
+  kbState.trayPieceId = pieces[0].id;
+  assert.equal(
+    cycleKeyboardPiece(kbState, { level: level2, pieces, step: -1 })?.id,
+    pieces[pieces.length - 1].id,
+  );
+  cancelKeyboardCarry(kbState, pieces);
+  kbState.zone = "board";
+  kbState.trayPieceId = pieces[0].id;
+  assert.equal(
+    cycleKeyboardPiece(kbState, { level: level2, pieces, step: 1 })?.id,
+    pieces[1].id,
+  );
 });
 
-test("rules: 键盘放置复用软规则，违反甜咸分开时阻止过关", () => {
+test("rules: 满盘违反甜咸分开时阻止过关，且拿起中物件不计为已落盘", () => {
   const level = LEVELS[0];
   const pieces = createRuntimePieces(level);
 
-  // 构造一个填满 4×3 但让玉子烧紧挨草莓三明治的满盘摆法：
-  // 水平翻转标准解：饭团 (2,0,rot=3) 占 (2,0),(3,0),(3,1)? 验证每个格子不重叠且填满 12 格：
-  // 直接交换上下：玉子烧放 (0, 0, rot=0) 占 (0,0),(1,0)；饭团放 (0, 1, rot=3) 占 (1,1)?
-  // 用纯坐标精确摆满 4×3 且令玉子烧紧挨三明治：
-  // onigiri (rot=2 -> [[1,0],[0,1],[1,1]]? 检验 rotateCells)
-  // 更简单：只放玉子烧 (1, 0, rot=0 -> (1,0),(2,0)) 与三明治 (2, 1, rot=0 -> (2,1),(3,1),(3,2))，此时 (2,0) 与 (2,1) 四邻接！
-  const tamago = pieces.find((p) => p.id === "tamago");
-  const sandwich = pieces.find((p) => p.id === "sandwich");
-  tamago.rot = 0;
-  assert.equal(canPlacePiece({
-    level,
-    pieces,
-    pieceId: tamago.id,
-    gx: 1,
-    gy: 0,
-    cells: rotateCells(tamago.cells, tamago.rot),
-  }), true);
-  tamago.placed = true;
-  tamago.gridX = 1;
-  tamago.gridY = 0;
+  // 构造一套严丝合缝填满 4×3 但玉子烧紧挨草莓三明治的摆法，验证软规则阻止过关
+  const violatingLayout = [
+    { id: "onigiri", x: 2, y: 0, rot: 1 },
+    { id: "sandwich", x: 0, y: 1, rot: 2 },
+    { id: "tamago", x: 0, y: 0, rot: 0 },
+    { id: "sausage", x: 1, y: 1, rot: 0 },
+  ];
+  for (const item of violatingLayout) {
+    const piece = pieces.find((p) => p.id === item.id);
+    assert.equal(canPlacePiece({
+      level,
+      pieces,
+      pieceId: piece.id,
+      gx: item.x,
+      gy: item.y,
+      cells: rotateCells(piece.cells, item.rot),
+    }), true);
+    piece.placed = true;
+    piece.gridX = item.x;
+    piece.gridY = item.y;
+    piece.rot = item.rot;
+  }
 
-  sandwich.rot = 0;
-  sandwich.placed = true;
-  sandwich.gridX = 2;
-  sandwich.gridY = 1;
+  assert.equal(evaluateLevelRule(level.rules[0], { level, pieces }).status, "warn");
+  assert.deepEqual(evaluateLevelCompletion(level, pieces), {
+    allPlaced: true,
+    allRulesOk: false,
+    isWin: false,
+  });
 
-  const ruleResult = evaluateLevelRule(level.rules[0], { level, pieces });
-  assert.equal(ruleResult.status, "warn");
+  // 标准解满盘但某件正被键盘拿起（excludedPieceId）时，不得判定为已摆满或过关
+  for (const piece of pieces) {
+    piece.placed = true;
+    piece.gridX = piece.solution.x;
+    piece.gridY = piece.solution.y;
+    piece.rot = piece.solution.rot;
+  }
+  assert.deepEqual(evaluateLevelCompletion(level, pieces), {
+    allPlaced: true,
+    allRulesOk: true,
+    isWin: true,
+  });
+  assert.deepEqual(evaluateLevelCompletion(level, pieces, "tamago"), {
+    allPlaced: false,
+    allRulesOk: false,
+    isWin: false,
+  });
 
   // 越界检查仍返回 edge
   const edgeIssue = findPlacementIssue({
     level,
-    pieces,
+    pieces: createRuntimePieces(level),
     pieceId: "onigiri",
     gx: 3,
     gy: 0,

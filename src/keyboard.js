@@ -5,6 +5,11 @@ import { findPlacementIssue, getPlacedPieceWorldCells } from "./rules.js";
  * 纯键盘收纳交互控制器（零浏览器依赖，可在 Node.js 中完整模拟一关纯键盘通关流程）。
  */
 
+const TRAY_ROW_THRESHOLD_MIN = 12;
+const TRAY_CELL_FALLBACK = 32;
+const TRAY_ROW_THRESHOLD_RATIO = 0.45;
+const TRAY_ROW_SCORE_WEIGHT = 4;
+
 function clampInt(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
@@ -146,11 +151,14 @@ export function resolveNextTrayPiece(kbState, pieces, preferredAfterSlot = -1) {
  * 在待收纳托盘内按方向键或前后顺序切换焦点物件。
  *
  * @param {object} kbState 键盘交互状态对象
- * @param {Array<object>} pieces 当前运行时物件列表
- * @param {"left" | "right" | "up" | "down" | "next" | "prev"} direction 移动方向
+ * @param {object} options 导航上下文
+ * @param {Array<object>} options.pieces 当前运行时物件列表
+ * @param {"left" | "right" | "up" | "down" | "next" | "prev"} options.direction 移动方向
+ * @param {Map<string, { x: number, y: number, cellSize?: number }> | null} [options.trayLayout=null]
+ *   可选的托盘布局坐标映射，提供时支持按真实二维行高就近上下跳转
  * @returns {object | null} 新聚焦的待收纳物件
  */
-export function navigateTrayPiece(kbState, pieces, direction) {
+export function navigateTrayPiece(kbState, { pieces, direction, trayLayout = null }) {
   const unplaced = getUnplacedPieces(pieces);
   if (unplaced.length === 0) {
     kbState.trayPieceId = null;
@@ -162,26 +170,34 @@ export function navigateTrayPiece(kbState, pieces, direction) {
     unplaced.findIndex((piece) => piece.id === kbState.trayPieceId),
   );
   const current = unplaced[currentIdx];
+  const currentPos = trayLayout?.get(current.id) || null;
 
   if (
     (direction === "up" || direction === "down") &&
     unplaced.length > 1 &&
-    Number.isFinite(current.trayY)
+    currentPos &&
+    Number.isFinite(currentPos.y)
   ) {
     const isDown = direction === "down";
-    const rowThreshold = Math.max(12, (current.trayCellSize || 32) * 0.45);
-    const candidates = unplaced.filter((piece) => (
-      isDown
-        ? piece.trayY - current.trayY > rowThreshold
-        : current.trayY - piece.trayY > rowThreshold
-    ));
+    const rowThreshold = Math.max(
+      TRAY_ROW_THRESHOLD_MIN,
+      (currentPos.cellSize || TRAY_CELL_FALLBACK) * TRAY_ROW_THRESHOLD_RATIO,
+    );
+    const candidates = unplaced.filter((piece) => {
+      const pos = trayLayout.get(piece.id);
+      if (!pos || !Number.isFinite(pos.y)) return false;
+      return isDown
+        ? pos.y - currentPos.y > rowThreshold
+        : currentPos.y - pos.y > rowThreshold;
+    });
     if (candidates.length > 0) {
       let best = candidates[0];
       let bestScore = Infinity;
       for (const candidate of candidates) {
-        const dy = Math.abs(candidate.trayY - current.trayY);
-        const dx = Math.abs((candidate.trayX || 0) - (current.trayX || 0));
-        const score = dy * 4 + dx;
+        const pos = trayLayout.get(candidate.id);
+        const dy = Math.abs(pos.y - currentPos.y);
+        const dx = Math.abs((pos.x || 0) - (currentPos.x || 0));
+        const score = dy * TRAY_ROW_SCORE_WEIGHT + dx;
         if (score < bestScore) {
           bestScore = score;
           best = candidate;
@@ -378,7 +394,7 @@ export function cycleKeyboardPiece(kbState, { level, pieces, step = 1 }) {
   }
   const idx = unplaced.findIndex((piece) => piece.id === currentId);
   const nextIdx = idx < 0
-    ? 0
+    ? (step < 0 ? unplaced.length - 1 : 0)
     : (idx + step + unplaced.length) % unplaced.length;
   const target = unplaced[nextIdx];
   kbState.active = true;
