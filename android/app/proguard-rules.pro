@@ -19,3 +19,10 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Preserve custom Capacitor plugin classes and reflection callbacks in Release builds.
+-keep @com.getcapacitor.annotation.CapacitorPlugin public class com.cozypack.game.* {
+    @com.getcapacitor.annotation.ActivityCallback <methods>;
+    @com.getcapacitor.annotation.PermissionCallback <methods>;
+    @com.getcapacitor.PluginMethod public <methods>;
+}
