@@ -161,6 +161,7 @@ let coachHelp = null;
 let coachDisplay = null;
 let rejectedDrop = null;
 let levelWon = false;
+let hasOwnedSnapshot = false;
 let winAnim = 0;
 let winTimers = [];
 let decorPulse = {};
@@ -283,7 +284,13 @@ function saveProgress(data) {
 }
 
 function isFirstBoxGuideEligible(lvlObj) {
-  return lvlObj === LEVELS[0] && !progress.firstBoxGuideDone && !progress.completed[lvlObj.id];
+  return Boolean(
+    lvlObj &&
+    !lvlObj.isGenerated &&
+    lvlObj.id === LEVELS[0].id &&
+    !progress.firstBoxGuideDone &&
+    !progress.completed[lvlObj.id],
+  );
 }
 
 function loadSnapshot() {
@@ -311,10 +318,12 @@ function loadSnapshot() {
 function saveSnapshot(snapshot) {
   try {
     localStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(snapshot));
+    hasOwnedSnapshot = true;
   } catch {}
 }
 
 function clearSnapshot() {
+  hasOwnedSnapshot = false;
   try {
     localStorage.removeItem(SNAPSHOT_STORAGE_KEY);
   } catch {}
@@ -327,9 +336,13 @@ function persistActiveSnapshot() {
     saveSnapshot(snapshot);
     return;
   }
+  if (!hasOwnedSnapshot) return;
   try {
     const raw = localStorage.getItem(SNAPSHOT_STORAGE_KEY);
-    if (!raw) return;
+    if (!raw) {
+      hasOwnedSnapshot = false;
+      return;
+    }
     const existing = parseAndValidateSnapshot(raw, {
       levels: LEVELS,
       generateLevel: generateCozyLevel,
@@ -452,6 +465,7 @@ function applyLevelObject(lvlObj, { animateTransition = true, rememberStoryProgr
   lastClick = { id: null, time: 0 };
   canvas.classList.remove("dragging");
   levelWon = false;
+  hasOwnedSnapshot = Boolean(snapshot);
   winAnim = 0;
   decorPulse = {};
   hintsUsed = 0;
