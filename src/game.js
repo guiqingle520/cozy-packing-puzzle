@@ -21,8 +21,10 @@ import {
   createLevelSnapshot,
   formatSnapshotLabel,
   hasSnapshotProgress,
+  isRuntimeMatchingSnapshot,
   isSameSnapshotTarget,
   parseAndValidateSnapshot,
+  resolveDailyEntry,
   SNAPSHOT_STORAGE_KEY,
 } from "./snapshot.js";
 import {
@@ -506,11 +508,27 @@ function loadLevel(idx, opts = {}) {
 
 function startDailyMode() {
   const todayKey = getTodayDateKey();
-  const dailyLvl = generateCozyLevel({ mode: "daily", dateKey: todayKey });
+  const entry = resolveDailyEntry({
+    todayKey,
+    saved: loadSnapshot(),
+    currentLevel: level,
+    currentPieces: pieces,
+    moveCount,
+    hintsUsed,
+    levelWon,
+    generateLevel: generateCozyLevel,
+  });
   elTitleOverlay.classList.remove("visible");
   elChaptersOverlay.classList.remove("visible");
   elChaptersOverlay.setAttribute("aria-hidden", "true");
-  applyLevelObject(dailyLvl, { animateTransition: true, rememberStoryProgress: false });
+  if (entry.action === "keep") {
+    return;
+  }
+  applyLevelObject(entry.level, {
+    animateTransition: true,
+    rememberStoryProgress: false,
+    snapshot: entry.snapshot,
+  });
 }
 
 function startRandomMode() {
@@ -1816,7 +1834,15 @@ btnStart.addEventListener("click", () => {
   haptics.pickup();
   const saved = loadSnapshot();
   if (saved) {
-    if (levelWon || level.id !== saved.level.id) {
+    const alreadyLoaded =
+      !levelWon &&
+      isRuntimeMatchingSnapshot(saved.snapshot, {
+        level,
+        pieces,
+        moveCount,
+        hintsUsed,
+      });
+    if (!alreadyLoaded) {
       syncLevelIndexForSnapshot(saved);
       applyLevelObject(saved.level, {
         animateTransition: false,

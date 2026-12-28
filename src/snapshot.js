@@ -285,6 +285,154 @@ export function applySnapshotToPieces(pieces, snapshot) {
 }
 
 /**
+ * 判断给定快照是否对应指定日期的每日一箱。
+ *
+ * @param {object | null} snapshot 快照对象
+ * @param {string} dateKey 目标日期键（YYYY-MM-DD）
+ * @returns {boolean} 是否为同日每日一箱快照
+ */
+export function isSnapshotForDaily(snapshot, dateKey) {
+  return Boolean(
+    snapshot &&
+    snapshot.mode === "daily" &&
+    typeof dateKey === "string" &&
+    snapshot.dateKey === dateKey,
+  );
+}
+
+/**
+ * 判断当前内存中的棋盘运行状态是否已与指定快照一致。
+ * 按物件 ID 比较状态，避免拖拽拾取调整绘制顺序时误判为不一致。
+ *
+ * @param {object | null} snapshot 已校验的快照对象
+ * @param {object} [runtime] 当前运行状态
+ * @param {object | null} [runtime.level] 当前关卡对象
+ * @param {Array<object>} [runtime.pieces] 当前运行时物件数组
+ * @param {number} [runtime.moveCount=0] 当前步数
+ * @param {number} [runtime.hintsUsed=0] 当前提示次数
+ * @returns {boolean} 当前棋盘状态是否与快照完全一致
+ */
+export function isRuntimeMatchingSnapshot(
+  snapshot,
+  { level = null, pieces = [], moveCount = 0, hintsUsed = 0 } = {},
+) {
+  if (!snapshot || !level || !Array.isArray(pieces) || !Array.isArray(snapshot.pieces)) {
+    return false;
+  }
+
+  const current = createLevelSnapshot({
+    level,
+    pieces,
+    moveCount,
+    hintsUsed,
+    savedAt: snapshot.savedAt,
+  });
+
+  if (
+    current.mode !== snapshot.mode ||
+    current.levelId !== snapshot.levelId ||
+    current.dateKey !== snapshot.dateKey ||
+    current.seed !== snapshot.seed ||
+    current.moveCount !== snapshot.moveCount ||
+    current.hintsUsed !== snapshot.hintsUsed ||
+    current.pieces.length !== snapshot.pieces.length
+  ) {
+    return false;
+  }
+
+  const currentById = new Map(current.pieces.map((piece) => [piece.id, piece]));
+  for (const savedPiece of snapshot.pieces) {
+    const currentPiece = currentById.get(savedPiece.id);
+    if (!currentPiece) {
+      return false;
+    }
+    const savedPlaced = Boolean(savedPiece.placed);
+    if (
+      currentPiece.placed !== savedPlaced ||
+      currentPiece.rot !== savedPiece.rot ||
+      currentPiece.cellsSignature !== savedPiece.cellsSignature
+    ) {
+      return false;
+    }
+    if (
+      savedPlaced &&
+      (currentPiece.gridX !== savedPiece.gridX || currentPiece.gridY !== savedPiece.gridY)
+    ) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
+ * 解析进入「每日一箱」时应沿用现有棋盘、恢复同日快照还是开启新棋盘。
+ *
+ * @param {object} options 入口解析参数
+ * @param {string} options.todayKey 当天日期键（YYYY-MM-DD）
+ * @param {{ snapshot: object, level: object } | null} [options.saved=null] 已校验的本地快照
+ * @param {object | null} [options.currentLevel=null] 当前内存中的关卡对象
+ * @param {Array<object>} [options.currentPieces=[]] 当前内存中的物件数组
+ * @param {number} [options.moveCount=0] 当前内存步数
+ * @param {number} [options.hintsUsed=0] 当前内存提示次数
+ * @param {boolean} [options.levelWon=false] 当前关卡是否已通关
+ * @param {Function} options.generateLevel 关卡生成函数
+ * @returns {{ action: "keep" | "restore" | "fresh", level: object, snapshot: object | null }} 入口决策结果
+ */
+export function resolveDailyEntry({
+  todayKey,
+  saved = null,
+  currentLevel = null,
+  currentPieces = [],
+  moveCount = 0,
+  hintsUsed = 0,
+  levelWon = false,
+  generateLevel,
+}) {
+  const isActiveTodayDaily = Boolean(
+    !levelWon &&
+    currentLevel &&
+    currentLevel.isGenerated &&
+    currentLevel.genMode === "daily" &&
+    currentLevel.dateKey === todayKey,
+  );
+
+  if (saved && isSnapshotForDaily(saved.snapshot, todayKey)) {
+    if (
+      isActiveTodayDaily &&
+      isRuntimeMatchingSnapshot(saved.snapshot, {
+        level: currentLevel,
+        pieces: currentPieces,
+        moveCount,
+        hintsUsed,
+      })
+    ) {
+      return { action: "keep", level: currentLevel, snapshot: saved.snapshot };
+    }
+    return { action: "restore", level: saved.level, snapshot: saved.snapshot };
+  }
+
+  // 存储受限时兜底保留内存中已操作的同日每日箱，避免入口把进行中的棋盘清零
+  if (isActiveTodayDaily) {
+    const currentSnapshot = createLevelSnapshot({
+      level: currentLevel,
+      pieces: currentPieces,
+      moveCount,
+      hintsUsed,
+    });
+    if (hasSnapshotProgress(currentSnapshot, currentLevel)) {
+      return { action: "keep", level: currentLevel, snapshot: currentSnapshot };
+    }
+  }
+
+  return {
+    action: "fresh",
+    level: generateLevel({ mode: "daily", dateKey: todayKey }),
+    snapshot: null,
+  };
+}
+
+/**
  * 生成封面「继续整理」按钮的文案。
  *
  * @param {object} snapshot 已校验的快照对象
