@@ -11,6 +11,7 @@ import {
   isRuntimeMatchingSnapshot,
   isSameSnapshotTarget,
   isSnapshotForDaily,
+  isSnapshotForLevel,
   parseAndValidateSnapshot,
   resolveDailyEntry,
   SNAPSHOT_VERSION,
@@ -32,6 +33,30 @@ function cloneRuntimePieces(level, { firstBoxGuide = false } = {}) {
 }
 
 const context = { levels: LEVELS, generateLevel: generateCozyLevel };
+
+test("snapshot: 重开时只匹配当前箱子的断点，每日箱断点可跨模式恢复", () => {
+  const dailyLevel = generateCozyLevel({ mode: "daily", dateKey: "2026-12-27" });
+  const randomLevel = generateCozyLevel({ mode: "random", seed: 42 });
+  const pieces = cloneRuntimePieces(dailyLevel);
+  const [first, second] = pieces;
+  first.placed = true;
+  first.gridX = first.solution.x;
+  first.gridY = first.solution.y;
+  first.rot = first.solution.rot;
+  second.rot = (second.baseRot + 1) % 4;
+
+  const snapshot = createLevelSnapshot({ level: dailyLevel, pieces, moveCount: 2, hintsUsed: 1 });
+  const restored = parseAndValidateSnapshot(JSON.stringify(snapshot), context);
+  assert.ok(restored);
+  assert.equal(isSnapshotForLevel(restored.snapshot, randomLevel), false);
+  assert.equal(isSnapshotForLevel(restored.snapshot, dailyLevel), true);
+  assert.match(formatSnapshotLabel(restored.snapshot, restored.level), /^继续整理 · 每日/);
+  const restoredPieces = cloneRuntimePieces(restored.level);
+  applySnapshotToPieces(restoredPieces, restored.snapshot);
+  assert.deepEqual(restoredPieces, pieces);
+  assert.equal(restored.snapshot.moveCount, 2);
+  assert.equal(restored.snapshot.hintsUsed, 1);
+});
 
 test("snapshot: 剧情关卡序列化与恢复保留位置、朝向、步数和提示次数", () => {
   const level = LEVELS[0];

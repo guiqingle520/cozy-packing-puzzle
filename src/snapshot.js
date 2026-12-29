@@ -10,6 +10,29 @@ function normalizeRotation(rot) {
   return (((Number.isInteger(rot) ? rot : 0) % 4) + 4) % 4;
 }
 
+function getLevelSnapshotTarget(level) {
+  const mode = level.isGenerated
+    ? (level.genMode === "daily" ? "daily" : "random")
+    : "story";
+  return {
+    mode,
+    levelId: mode === "story" ? level.id : null,
+    dateKey: mode === "daily" ? level.dateKey : null,
+    seed: mode === "random" ? level.seed : null,
+  };
+}
+
+/**
+ * 判断续玩快照是否属于指定关卡。
+ *
+ * @param {object | null} snapshot 已校验的续玩快照
+ * @param {object} level 当前关卡
+ * @returns {boolean} 快照是否与当前关卡指向同一个箱子
+ */
+export function isSnapshotForLevel(snapshot, level) {
+  return isSameSnapshotTarget(snapshot, getLevelSnapshotTarget(level));
+}
+
 /**
  * 构建当前未完成关卡的可序列化快照对象。
  *
@@ -28,16 +51,9 @@ export function createLevelSnapshot({
   hintsUsed = 0,
   savedAt = Date.now(),
 }) {
-  const mode = level.isGenerated
-    ? (level.genMode === "daily" ? "daily" : "random")
-    : "story";
-
   const snapshot = {
     version: SNAPSHOT_VERSION,
-    mode,
-    levelId: mode === "story" ? level.id : null,
-    dateKey: mode === "daily" ? level.dateKey : null,
-    seed: mode === "random" ? level.seed : null,
+    ...getLevelSnapshotTarget(level),
     moveCount: Number.isInteger(moveCount) && moveCount >= 0 ? moveCount : 0,
     hintsUsed: Number.isInteger(hintsUsed) && hintsUsed >= 0 ? hintsUsed : 0,
     savedAt: Number.isFinite(savedAt) ? savedAt : Date.now(),

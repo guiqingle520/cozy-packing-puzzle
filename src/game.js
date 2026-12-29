@@ -52,6 +52,7 @@ import {
   hasSnapshotProgress,
   isRuntimeMatchingSnapshot,
   isSameSnapshotTarget,
+  isSnapshotForLevel,
   parseAndValidateSnapshot,
   resolveDailyEntry,
   SNAPSHOT_STORAGE_KEY,
@@ -367,6 +368,14 @@ function clearSnapshot() {
   try {
     localStorage.removeItem(SNAPSHOT_STORAGE_KEY);
   } catch {}
+}
+
+function clearActiveSnapshot() {
+  hasOwnedSnapshot = false;
+  const saved = loadSnapshot();
+  if (isSnapshotForLevel(saved?.snapshot ?? null, level)) {
+    clearSnapshot();
+  }
 }
 
 function persistActiveSnapshot() {
@@ -795,7 +804,7 @@ function checkWin() {
 
   levelWon = true;
   kbState.carry = null;
-  clearSnapshot();
+  clearActiveSnapshot();
   finishTutorial();
   clearMoveHelp();
   updateCoach();
@@ -2555,7 +2564,7 @@ bindDockAction(btnCoachDismiss, () => {
 btnReset.addEventListener("click", () => {
   audio.playUndo();
   haptics.pickup();
-  clearSnapshot();
+  clearActiveSnapshot();
   applyLevelObject(level, { animateTransition: false, rememberStoryProgress: false });
 });
 btnNewRandom.addEventListener("click", () => {
@@ -2582,7 +2591,7 @@ btnReplay.addEventListener("click", () => {
     openChapters("postcards");
     return;
   }
-  clearSnapshot();
+  clearActiveSnapshot();
   applyLevelObject(level, { animateTransition: true, rememberStoryProgress: false });
 });
 
