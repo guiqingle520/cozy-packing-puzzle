@@ -1,10 +1,44 @@
-import { getThemePostcardProgress, LEVEL_GROUPS, LEVELS } from "./levels.js";
 import {
-  areCellsAdjacent,
+  getInitialPieceRotation,
+  getThemePostcardProgress,
+  LEVEL_GROUPS,
+  LEVELS,
+} from "./levels.js";
+import {
   areShapesEquivalent,
   getShapeSize,
   rotateCells,
 } from "./geometry.js";
+import {
+  canPlacePiece,
+  evaluateLevelCompletion,
+  evaluateLevelRule,
+  findPlacementIssue,
+  getPlacedPieceWorldCells,
+} from "./rules.js";
+import {
+  beginKeyboardCarryFromBoard,
+  beginKeyboardCarryFromTray,
+  cancelKeyboardCarry,
+  createKeyboardState,
+  cycleKeyboardPiece,
+  formatPlacementIssueReason,
+  getKeyboardPreview,
+  getPieceAtBoardCell,
+  moveKeyboardBoardCursor,
+  navigateTrayPiece,
+  resetKeyboardForLevel,
+  resolveNextTrayPiece,
+  syncCursorAfterRotation,
+} from "./keyboard.js";
+import {
+  buildTrayLayoutMap,
+  createKeyboardFocusLayer,
+  drawKeyboardCarriedPiece,
+  drawKeyboardTargetCells,
+  drawTrayFocusGuides,
+  getWorkbenchHeaderDetails,
+} from "./keyboard-ui.js";
 import {
   computeDailyStreak,
   generateCozyLevel,
@@ -29,7 +63,11 @@ import {
   createLevelSnapshot,
   formatSnapshotLabel,
   hasSnapshotProgress,
+  isRuntimeMatchingSnapshot,
+  isSameSnapshotTarget,
+  isSnapshotForLevel,
   parseAndValidateSnapshot,
+  resolveDailyEntry,
   SNAPSHOT_STORAGE_KEY,
 } from "./snapshot.js";
 import {
@@ -130,6 +168,10 @@ const btnReplay = document.getElementById("btn-replay");
 const btnNextLevel = document.getElementById("btn-next-level");
 const btnWinCollection = document.getElementById("btn-win-collection");
 
+const elKbTrayList = document.getElementById("kb-tray-list");
+const elBoardFocus = document.getElementById("board-focus-target");
+const elKbLiveStatus = document.getElementById("kb-live-status");
+
 const elWinStampMark = document.getElementById("win-stamp-mark");
 const elWinEmoji = document.getElementById("win-emoji");
 const elWinChapter = document.getElementById("win-chapter");
@@ -180,6 +222,7 @@ let coachHelp = null;
 let coachDisplay = null;
 let rejectedDrop = null;
 let levelWon = false;
+let hasOwnedSnapshot = false;
 let winAnim = 0;
 let winTimers = [];
 let decorPulse = {};
@@ -198,6 +241,11 @@ let backupBusy = false;
 // 拖拽状态（含触屏防手指遮挡偏移 touchLift）
 let drag = null;
 let lastClick = { id: null, time: 0 };
+
+// 键盘操控状态与无障碍焦点层映射
+const kbState = createKeyboardState();
+let lastInputWasKeyboard = false;
+let kbInvalidFlashSec = 0;
 
 // 布局缓存
 let layout = {
@@ -303,10 +351,33 @@ function saveProgress(data) {
   } catch {}
 }
 
+function isFirstBoxGuideEligible(lvlObj) {
+  return Boolean(
+    lvlObj &&
+    !lvlObj.isGenerated &&
+    lvlObj.id === LEVELS[0].id &&
+    !progress.firstBoxGuideDone &&
+    !progress.completed[lvlObj.id],
+  );
+}
+
 function loadSnapshot() {
   try {
     const raw = localStorage.getItem(SNAPSHOT_STORAGE_KEY);
-    return parseAndValidateSnapshot(raw, { levels: LEVELS, generateLevel: generateCozyLevel });
+    const restored = parseAndValidateSnapshot(raw, {
+      levels: LEVELS,
+      generateLevel: generateCozyLevel,
+    });
+    if (!restored) return null;
+    const firstBoxGuide = isFirstBoxGuideEligible(restored.level);
+    const hasProgress = hasSnapshotProgress(restored.snapshot, restored.level, {
+      resolveInitialRot: (piece) => getInitialPieceRotation(piece, { firstBoxGuide }),
+    });
+    if (!hasProgress) {
+      clearSnapshot();
+      return null;
+    }
+    return restored;
   } catch {
     return null;
   }
@@ -315,21 +386,60 @@ function loadSnapshot() {
 function saveSnapshot(snapshot) {
   try {
     localStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(snapshot));
+    hasOwnedSnapshot = true;
   } catch {}
 }
 
 function clearSnapshot() {
+  hasOwnedSnapshot = false;
   try {
     localStorage.removeItem(SNAPSHOT_STORAGE_KEY);
   } catch {}
 }
 
+function clearActiveSnapshot() {
+  hasOwnedSnapshot = false;
+  const saved = loadSnapshot();
+  if (isSnapshotForLevel(saved?.snapshot ?? null, level)) {
+    clearSnapshot();
+  }
+}
+
 function persistActiveSnapshot() {
   if (levelWon) return;
-  const snapshot = createLevelSnapshot({ level, pieces, moveCount, hintsUsed });
+  const snapshotPieces = kbState.carry?.fromBoard
+    ? pieces.map((p) => (
+      p.id === kbState.carry.pieceId
+        ? {
+          ...p,
+          placed: true,
+          gridX: kbState.carry.origX,
+          gridY: kbState.carry.origY,
+          rot: kbState.carry.origRot,
+        }
+        : p
+    ))
+    : pieces;
+  const snapshot = createLevelSnapshot({ level, pieces: snapshotPieces, moveCount, hintsUsed });
   if (hasSnapshotProgress(snapshot, level)) {
     saveSnapshot(snapshot);
+    return;
   }
+  if (!hasOwnedSnapshot) return;
+  try {
+    const raw = localStorage.getItem(SNAPSHOT_STORAGE_KEY);
+    if (!raw) {
+      hasOwnedSnapshot = false;
+      return;
+    }
+    const existing = parseAndValidateSnapshot(raw, {
+      levels: LEVELS,
+      generateLevel: generateCozyLevel,
+    });
+    if (!existing || isSameSnapshotTarget(existing.snapshot, snapshot)) {
+      clearSnapshot();
+    }
+  } catch {}
 }
 
 function syncLevelIndexForSnapshot(saved) {
@@ -417,20 +527,23 @@ function applyLevelObject(lvlObj, { animateTransition = true, rememberStoryProgr
     saveProgress(progress);
   }
 
-  const needsTutorial = !snapshot && level === LEVELS[0] && !progress.firstBoxGuideDone && !progress.completed[level.id];
-  tutorial = needsTutorial ? { phase: "drag", pieceId: "onigiri" } : null;
+  const useFirstBoxGuide = isFirstBoxGuideEligible(level);
 
-  pieces = level.pieces.map((p, i) => ({
-    ...p,
-    rot: needsTutorial ? firstBoxRotation(p) : p.initRot || 0,
-    placed: false,
-    gridX: 0,
-    gridY: 0,
-    traySlot: i,
-    trayX: 0,
-    trayY: 0,
-    invalidTimer: 0,
-  }));
+  pieces = level.pieces.map((p, i) => {
+    const baseRot = getInitialPieceRotation(p, { firstBoxGuide: useFirstBoxGuide });
+    return {
+      ...p,
+      baseRot,
+      rot: baseRot,
+      placed: false,
+      gridX: 0,
+      gridY: 0,
+      traySlot: i,
+      trayX: 0,
+      trayY: 0,
+      invalidTimer: 0,
+    };
+  });
 
   undoStack = [];
   selectedId = null;
@@ -441,6 +554,7 @@ function applyLevelObject(lvlObj, { animateTransition = true, rememberStoryProgr
   lastClick = { id: null, time: 0 };
   canvas.classList.remove("dragging");
   levelWon = false;
+  hasOwnedSnapshot = Boolean(snapshot);
   winAnim = 0;
   decorPulse = {};
   hintsUsed = 0;
@@ -454,6 +568,17 @@ function applyLevelObject(lvlObj, { animateTransition = true, rememberStoryProgr
     hintsUsed = snapshot.hintsUsed;
     lastPlacedCount = pieces.filter((p) => p.placed).length;
   }
+
+  tutorial = useFirstBoxGuide ? resolveFirstBoxTutorial(pieces) : null;
+
+  kbInvalidFlashSec = 0;
+  kbFocusLayer.resetAnnouncement();
+  screenFocus.delete(elApp);
+  const initialTrayPiece = resetKeyboardForLevel(kbState, pieces);
+  if (kbState.active) {
+    selectedId = initialTrayPiece?.id || null;
+  }
+  kbFocusLayer.rebuildTrayButtons(pieces);
 
   elSceneChapter.textContent = level.chapter;
   elSubtitle.textContent = level.title;
@@ -470,6 +595,9 @@ function applyLevelObject(lvlObj, { animateTransition = true, rememberStoryProgr
   vfx.setLevel(level, { animateTransition });
   audio.setSceneAmbient(level);
   updateHud({ silentRules: true });
+  if (lastInputWasKeyboard && activeScreen === elApp) {
+    getPrimaryWorkbenchFocusTarget()?.focus({ preventScroll: true });
+  }
 }
 
 function loadLevel(idx, opts = {}) {
@@ -479,11 +607,27 @@ function loadLevel(idx, opts = {}) {
 
 function startDailyMode() {
   const todayKey = getTodayDateKey();
-  const dailyLvl = generateCozyLevel({ mode: "daily", dateKey: todayKey });
+  const entry = resolveDailyEntry({
+    todayKey,
+    saved: loadSnapshot(),
+    currentLevel: level,
+    currentPieces: pieces,
+    moveCount,
+    hintsUsed,
+    levelWon,
+    generateLevel: generateCozyLevel,
+  });
   elTitleOverlay.classList.remove("visible");
   elChaptersOverlay.classList.remove("visible");
   elChaptersOverlay.setAttribute("aria-hidden", "true");
-  applyLevelObject(dailyLvl, { animateTransition: true, rememberStoryProgress: false });
+  if (entry.action === "keep") {
+    return;
+  }
+  applyLevelObject(entry.level, {
+    animateTransition: true,
+    rememberStoryProgress: false,
+    snapshot: entry.snapshot,
+  });
 }
 
 function startRandomMode() {
@@ -526,47 +670,18 @@ function updateHud({ silentRules = false } = {}) {
   btnRotate.disabled = !selectedId;
   renderRules(silentRules);
   updateCoach();
+  syncKeyboardDom();
 }
 
-// 规则判定
+// 规则判定（复用纯函数单一事实来源）
 function getPieceWorldCells(piece) {
-  if (!piece || !piece.placed) return null;
-  return rotateCells(piece.cells, piece.rot).map(([cx, cy]) => [piece.gridX + cx, piece.gridY + cy]);
-}
-
-function getBlockedCellsForTarget(target) {
-  return level.blocked
-    .filter((b) => (target === "cat" ? b.kind === "cat_head" || b.kind === "cat_body" : b.kind === target))
-    .map((b) => [b.x, b.y]);
+  const excludedId = kbState.carry?.fromBoard ? kbState.carry.pieceId : null;
+  return getPlacedPieceWorldCells(piece, excludedId);
 }
 
 function evaluateRuleWithCells(rule, proposed = null) {
-  const cellsFor = (id) => proposed?.pieceId === id
-    ? proposed.worldCells
-    : getPieceWorldCells(pieces.find((p) => p.id === id));
-  const cA = cellsFor(rule.a);
-  if (!cA) return { status: "pending", cellsA: null, cellsB: null };
-
-  if (rule.type === "near_blocked") {
-    const blockedCells = getBlockedCellsForTarget(rule.target);
-    return {
-      status: areCellsAdjacent(cA, blockedCells) ? "ok" : "warn",
-      cellsA: cA,
-      cellsB: blockedCells,
-    };
-  }
-
-  const cB = cellsFor(rule.b);
-  if (!cB) return { status: "pending", cellsA: cA, cellsB: null };
-
-  const adj = areCellsAdjacent(cA, cB);
-  if (rule.type === "apart") {
-    return { status: adj ? "warn" : "ok", cellsA: cA, cellsB: adj ? cB : null };
-  }
-  if (rule.type === "near") {
-    return { status: adj ? "ok" : "warn", cellsA: cA, cellsB: cB };
-  }
-  return { status: "pending", cellsA: null, cellsB: null };
+  const excludedPieceId = kbState.carry?.fromBoard ? kbState.carry.pieceId : null;
+  return evaluateLevelRule(rule, { level, pieces, proposed, excludedPieceId });
 }
 
 function renderRules(silent = false) {
@@ -670,27 +785,15 @@ function arrangeTrayPieces() {
     // 热区不跨槽位，包含名称。已放入棋盘的物件仍按实际形状命中。
     p.trayHit = phone ? { cx, cy, halfW: Math.min(slotW / 2, Math.max(32, sz.w * s / 2 + 18)), halfH: slotH / 2 } : null;
   }
+  syncKeyboardDom();
 }
 
 function getPlacementIssue(pieceId, gx, gy, cells) {
-  const world = cells.map(([x, y]) => [gx + x, gy + y]);
-  if (world.some(([x, y]) => x < 0 || y < 0 || x >= level.cols || y >= level.rows)) {
-    return { kind: "edge" };
-  }
-  const overlaps = (x, y) => world.some(([wx, wy]) => wx === x && wy === y);
-  const blocked = level.blocked.find((cell) => overlaps(cell.x, cell.y));
-  if (blocked) return { kind: "blocked", cell: blocked };
-  for (const other of pieces) {
-    if (other.id === pieceId || !other.placed) continue;
-    if (getPieceWorldCells(other).some(([x, y]) => overlaps(x, y))) {
-      return { kind: "occupied", piece: other };
-    }
-  }
-  return null;
+  return findPlacementIssue({ level, pieces, pieceId, gx, gy, cells });
 }
 
 function canPlace(pieceId, gx, gy, cells) {
-  return !getPlacementIssue(pieceId, gx, gy, cells);
+  return canPlacePiece({ level, pieces, pieceId, gx, gy, cells });
 }
 
 // 填充并展示过关或回看明信片弹窗
@@ -712,25 +815,27 @@ function populatePostcardModal(lvlObj, { statsText = "", stampText = "收纳完�
 
 function checkWin() {
   if (levelWon) return;
-  const allPlaced = pieces.every((p) => p.placed);
+  const excludedPieceId = kbState.carry?.fromBoard ? kbState.carry.pieceId : null;
+  const { allPlaced, allRulesOk } = evaluateLevelCompletion(level, pieces, excludedPieceId);
   if (!allPlaced) return;
 
-  const rules = level.rules || [];
-  const allRulesOk = rules.every((r) => evaluateRuleWithCells(r).status === "ok");
   if (!allRulesOk) {
     audio.playInvalid();
     haptics.invalid();
     const conflict = findRuleConflict();
     if (conflict) explainRuleConflict(conflict, true);
     updateCoach();
+    announceKeyboardStatus("箱子已装满，但未满足生活小叮嘱规则，请调整物件位置。");
     return;
   }
 
   levelWon = true;
-  clearSnapshot();
+  kbState.carry = null;
+  clearActiveSnapshot();
   finishTutorial();
   clearMoveHelp();
   updateCoach();
+  syncKeyboardDom();
   winAnim = 0.001;
   audio.playRibbon();
   haptics.win();
@@ -900,6 +1005,27 @@ function rotatePiece(pieceId) {
     return;
   }
 
+  if (kbState.carry && kbState.carry.pieceId === p.id) {
+    p.rot = newRot;
+    syncCursorAfterRotation(kbState, level, p);
+    audio.ensure();
+    audio.playRotate();
+    haptics.rotate();
+    vfx.onPieceRotated(p.id, 1);
+    arrangeTrayPieces();
+    if (!kbState.carry.fromBoard) {
+      afterTrayRotation(p);
+      persistActiveSnapshot();
+    } else {
+      rejectedDrop = null;
+      if (coachHelp?.kind === "drop") coachHelp = null;
+      updateCoach();
+    }
+    syncKeyboardDom();
+    announceKeyboardStatus();
+    return;
+  }
+
   if (p.placed) {
     const newCells = rotateCells(p.cells, newRot);
     let placedPos = null;
@@ -922,8 +1048,13 @@ function rotatePiece(pieceId) {
       p.rot = newRot;
       p.gridX = placedPos.x;
       p.gridY = placedPos.y;
+      if (kbState.active && !kbState.carry && kbState.zone === "board") {
+        kbState.cursorX = placedPos.x;
+        kbState.cursorY = placedPos.y;
+      }
       clearMoveHelp();
       moveCount++;
+      audio.ensure();
       audio.playRotate();
       haptics.rotate();
       vfx.onPieceRotated(p.id, 1);
@@ -931,22 +1062,28 @@ function rotatePiece(pieceId) {
       arrangeTrayPieces();
       updateHud();
       persistActiveSnapshot();
+      announceKeyboardStatus();
       checkWin();
     } else {
       p.invalidTimer = 0.28;
       const { cx, cy } = getPieceVisualCenter(p);
       vfx.onPieceInvalid(p.id, cx, cy);
+      audio.ensure();
       audio.playInvalid();
       haptics.invalid();
+      announceKeyboardStatus(`「${p.name}」在当前位置没有足够空间旋转。`);
     }
   } else {
     p.rot = newRot;
+    audio.ensure();
     audio.playRotate();
     haptics.rotate();
     arrangeTrayPieces();
     vfx.onPieceRotated(p.id, 1);
     afterTrayRotation(p);
+    syncKeyboardDom();
     persistActiveSnapshot();
+    announceKeyboardStatus();
   }
 }
 
@@ -957,10 +1094,18 @@ function afterTrayRotation(piece) {
   updateCoach();
 }
 
-function firstBoxRotation(piece) {
-  if (piece.id === "onigiri") return piece.solution.rot;
-  if (piece.id === "tamago") return (piece.solution.rot + 3) % 4;
-  return piece.initRot || 0;
+function resolveFirstBoxTutorial(runtimePieces) {
+  const onigiri = runtimePieces.find((p) => p.id === "onigiri");
+  if (onigiri && !onigiri.placed) {
+    return { phase: "drag", pieceId: onigiri.id };
+  }
+  const next = runtimePieces.find((p) => !p.placed && p.id === "tamago")
+    || runtimePieces.find((p) => !p.placed);
+  if (!next) return null;
+  return {
+    phase: turnsToMatch(next, referencePlacement(next)) ? "rotate" : "fit",
+    pieceId: next.id,
+  };
 }
 
 function referencePlacement(piece) {
@@ -975,6 +1120,14 @@ function turnsToMatch(piece, placement) {
 
 function placementCopy(piece, placement) {
   const turns = turnsToMatch(piece, placement);
+  if (kbState.active) {
+    if (!turns) {
+      return kbState.carry?.pieceId === piece.id
+        ? `用方向键把「${piece.name}」移到亮框，按 Enter 放下。`
+        : `选中「${piece.name}」按 Enter 拿起，移到亮框放下。`;
+    }
+    return `选中「${piece.name}」按 R 旋转 ${turns} 次，再移入亮框放下。`;
+  }
   if (!turns) return `把「${piece.name}」拖到亮框里。`;
   const action = selectedId === piece.id ? "" : "点选";
   return `${action}「${piece.name}」旋转 ${turns} 次，再拖入亮框。`;
@@ -1004,8 +1157,10 @@ function tutorialHelp() {
   const free = canPlace(piece.id, draft.x, draft.y, draft.cells);
   const rotating = tutorial.phase === "rotate";
   const text = rotating
-    ? `点「${piece.name}」，再点「旋转」。`
-    : free ? placementCopy(piece, draft) : `试着把「${piece.name}」拖进能对齐的空格。`;
+    ? (kbState.active ? `聚焦「${piece.name}」，按 R 旋转。` : `点「${piece.name}」，再点「旋转」。`)
+    : free
+      ? placementCopy(piece, draft)
+      : (kbState.active ? `用方向键把「${piece.name}」移进能对齐的空格，按 Enter 放下。` : `试着把「${piece.name}」拖进能对齐的空格。`);
   return {
     label: tutorial.phase === "drag" ? "拖放 1/2" : "旋转 2/2",
     text,
@@ -1045,18 +1200,19 @@ function clearMoveHelp() {
   rejectedDrop = null;
 }
 
-function explainRejectedDrop(piece, issue) {
+function explainRejectedDrop(piece, issue, { immediate = false } = {}) {
   if (coachHelp && coachHelp.kind !== "drop") return;
   const count = rejectedDrop?.id === piece.id ? rejectedDrop.count + 1 : 1;
   rejectedDrop = { id: piece.id, count };
-  if (count < 2) return;
+  if (!immediate && count < 2) return;
 
   const related = issue.piece;
+  const moveHint = immediate ? "用方向键换个空位吧。" : "换个空位吧。";
   const text = issue.kind === "edge"
-    ? "伸出箱沿了，移进格子再松手。"
+    ? (immediate ? "伸出箱沿了，移进格子再按 Enter。" : "伸出箱沿了，移进格子再松手。")
     : issue.kind === "blocked"
       ? "亮格里有固定物件，换个空位试试。"
-      : `已经放了「${related.name}」，换个空位吧。`;
+      : `已经放了「${related.name}」，${moveHint}`;
   coachHelp = {
     kind: "drop", label: "放不进去", text,
     pieceIds: related ? [related.id] : [piece.id],
@@ -1115,6 +1271,7 @@ function nextReferenceHint(conflict) {
 
 function showHint() {
   if (levelWon) return;
+  cancelActiveKeyboardCarry();
   const conflict = findRuleConflict();
   if (!coachHelp) {
     if (conflict) {
@@ -1133,7 +1290,25 @@ function showHint() {
       coachHelp = { kind: "placement", label: "试试这里", pieceIds: [piece.id], placement };
       vfx.onHint(placement.worldCells, layout.boardRect, layout.cellSize, piece.accent);
     } else {
-      coachHelp = { kind: "move", label: "腾个位置", text: `先把「${piece.name}」拖回托盘，空出一个位置。`, pieceIds: [piece.id] };
+      coachHelp = {
+        kind: "move",
+        label: "腾个位置",
+        text: kbState.active
+          ? `先把「${piece.name}」放回托盘，空出一个位置。`
+          : `先把「${piece.name}」拖回托盘，空出一个位置。`,
+        pieceIds: [piece.id],
+      };
+    }
+  }
+  if (kbState.active && selectedId) {
+    const hintedPiece = pieces.find((p) => p.id === selectedId);
+    if (hintedPiece && !hintedPiece.placed) {
+      kbState.zone = "tray";
+      kbState.trayPieceId = hintedPiece.id;
+    } else if (hintedPiece?.placed) {
+      kbState.zone = "board";
+      kbState.cursorX = hintedPiece.gridX;
+      kbState.cursorY = hintedPiece.gridY;
     }
   }
   hintsUsed++;
@@ -1143,10 +1318,41 @@ function showHint() {
   persistActiveSnapshot();
 }
 
+function triggerDecorInteract(decor) {
+  if (!decor) return;
+  const br = layout.boardRect;
+  audio.ensure();
+  const key = decor.kind === "cat_head" || decor.kind === "cat_body" ? "cat" : decor.kind;
+  decorPulse[key] = 1;
+  const px = br.x + (decor.x + 0.5) * layout.cellSize;
+  const py = br.y + (decor.y + (key === "cat" ? 0.35 : 0.5)) * layout.cellSize;
+  if (key === "cat") {
+    audio.playMeow();
+    haptics.decor(true);
+    vfx.onDecorInteract("cat", px, py, layout.cellSize, "#eb9d7f");
+  } else {
+    audio.playPop();
+    haptics.decor(false);
+    vfx.onDecorInteract(key, px, py, layout.cellSize, "#f2cf6c");
+  }
+}
+
 // 指针与触屏交互
+window.addEventListener("pointerdown", () => {
+  lastInputWasKeyboard = false;
+}, { capture: true });
+
+window.addEventListener("keydown", (event) => {
+  if (!["Shift", "Control", "Alt", "Meta"].includes(event.key)) {
+    lastInputWasKeyboard = true;
+  }
+}, { capture: true });
+
 canvas.addEventListener("pointerdown", (e) => {
   if (e.button === 2) return;
   if (levelWon || drag) return;
+  cancelActiveKeyboardCarry();
+  setKeyboardActive(false);
   const pt = getCanvasPoint(e);
   const isTouch = e.pointerType === "touch";
   const grab = hitTestPiece(pt.x, pt.y, isTouch);
@@ -1158,20 +1364,7 @@ canvas.addEventListener("pointerdown", (e) => {
       const gy = Math.floor((pt.y - br.y) / layout.cellSize);
       const decor = level.blocked.find((b) => b.x === gx && b.y === gy);
       if (decor) {
-        audio.ensure();
-        const key = decor.kind === "cat_head" || decor.kind === "cat_body" ? "cat" : decor.kind;
-        decorPulse[key] = 1;
-        const px = br.x + (gx + 0.5) * layout.cellSize;
-        const py = br.y + (gy + (key === "cat" ? 0.35 : 0.5)) * layout.cellSize;
-        if (key === "cat") {
-          audio.playMeow();
-          haptics.decor(true);
-          vfx.onDecorInteract("cat", px, py, layout.cellSize, "#eb9d7f");
-        } else {
-          audio.playPop();
-          haptics.decor(false);
-          vfx.onDecorInteract(key, px, py, layout.cellSize, "#f2cf6c");
-        }
+        triggerDecorInteract(decor);
       }
     }
     selectedId = null;
@@ -1365,6 +1558,9 @@ function finishDrag(event) {
       arrangeTrayPieces();
       const { cx, cy } = getPieceVisualCenter(p);
       vfx.onPieceReturned(p.id, cx, cy);
+      if (p.rot !== origRot) {
+        persistActiveSnapshot();
+      }
     }
   } else {
     p.placed = origPlaced;
@@ -1380,6 +1576,9 @@ function finishDrag(event) {
     vfx.onPieceInvalid(p.id, eff.x, eff.y);
     explainRejectedDrop(p, issue);
     updateHud();
+    if (!origPlaced && p.rot !== origRot) {
+      persistActiveSnapshot();
+    }
   }
 
   const { cx, cy } = getPieceVisualCenter(p);
@@ -1416,6 +1615,27 @@ function handleNavigateBack() {
     elSoundMenu.querySelector("summary").focus({ preventScroll: true });
     return true;
   }
+  if (
+    activeScreen === elApp &&
+    !elChaptersOverlay.classList.contains("visible") &&
+    !elWinOverlay.classList.contains("visible") &&
+    !elTitleOverlay.classList.contains("visible") &&
+    kbState.carry
+  ) {
+    const canceled = cancelActiveKeyboardCarry({ announce: true });
+    audio.ensure();
+    audio.playUndo();
+    if (canceled?.fromBoard) {
+      selectedId = canceled.piece?.id || null;
+      updateHud({ silentRules: true });
+      kbFocusLayer.focusBoard();
+    } else if (canceled?.piece) {
+      selectedId = canceled.piece.id;
+      updateHud({ silentRules: true });
+      kbFocusLayer.focusPiece(canceled.piece.id);
+    }
+    return true;
+  }
   // 1. 若正在从明信片册回看某章明信片，关闭明信片并回到拾光手册
   if (elWinOverlay.classList.contains("visible") && postcardReadbackChapterIdx !== null) {
     postcardReadbackChapterIdx = null;
@@ -1444,6 +1664,8 @@ function handleNavigateBack() {
   // 4. 若在游戏画面中，退回开屏封面（清理未触发过关定时器并刷新封面按钮进度）
   if (!elTitleOverlay.classList.contains("visible")) {
     clearWinTimers();
+    kbInvalidFlashSec = 0;
+    cancelActiveKeyboardCarry();
     persistActiveSnapshot();
     refreshTitleScreenButton();
     syncDailyBadges();
@@ -1456,30 +1678,459 @@ function handleNavigateBack() {
 
 window.__cozyHandleBack = handleNavigateBack;
 
-// 键盘快捷键
+// ================= 纯键盘收纳工作台交互接线 =================
+
+function setKeyboardActive(isActive) {
+  if (kbState.active === isActive) return;
+  kbState.active = isActive;
+  elApp.classList.toggle("is-kb-active", isActive);
+}
+
+function announceKeyboardStatus(explicitText = null) {
+  kbFocusLayer.announceStatus({ level, pieces, kbState, explicitText });
+}
+
+function cancelActiveKeyboardCarry({ announce = false } = {}) {
+  if (!kbState.carry) return null;
+  const canceled = cancelKeyboardCarry(kbState, pieces);
+  arrangeTrayPieces();
+  updateHud({ silentRules: true });
+  if (announce && canceled?.piece) {
+    announceKeyboardStatus(`已取消放置「${canceled.piece.name}」。`);
+  }
+  return canceled;
+}
+
+function getPrimaryWorkbenchFocusTarget() {
+  return kbFocusLayer.getPrimaryTarget(kbState);
+}
+
+function syncKeyboardDom() {
+  kbFocusLayer.syncDom({ level, pieces, layout, kbState, selectedId, levelWon });
+}
+
+const kbFocusLayer = createKeyboardFocusLayer({
+  elKbTrayList,
+  elBoardFocus,
+  elKbLiveStatus,
+  onTrayFocus(piece, btn) {
+    if (drag) return;
+    if (!lastInputWasKeyboard && !btn.matches(":focus-visible")) return;
+    setKeyboardActive(true);
+    kbState.zone = "tray";
+    kbState.trayPieceId = piece.id;
+    if (!kbState.carry) {
+      selectedId = piece.id;
+    }
+    updateHud({ silentRules: true });
+    announceKeyboardStatus();
+  },
+  onTrayActivate(pieceId) {
+    pickupTrayPieceWithKeyboard(pieceId);
+  },
+  onTrayArrow(direction) {
+    setKeyboardActive(true);
+    const nextPiece = navigateTrayPiece(kbState, {
+      pieces,
+      direction,
+      trayLayout: buildTrayLayoutMap(pieces),
+    });
+    if (nextPiece) {
+      kbFocusLayer.focusPiece(nextPiece.id);
+    }
+  },
+  onBoardFocus(el) {
+    if (drag) return;
+    if (!lastInputWasKeyboard && !el.matches(":focus-visible")) return;
+    setKeyboardActive(true);
+    kbState.zone = "board";
+    if (!kbState.carry) {
+      const hit = getPieceAtBoardCell(pieces, kbState.cursorX, kbState.cursorY);
+      if (hit) selectedId = hit.id;
+    }
+    updateHud({ silentRules: true });
+    announceKeyboardStatus();
+  },
+  onBoardMove(dx, dy) {
+    handleBoardCursorMove(dx, dy);
+  },
+  onBoardActivate() {
+    activateBoardCursorWithKeyboard();
+  },
+  onBoardReturn() {
+    returnBoardPieceToTrayWithKeyboard();
+  },
+});
+
+function pickupTrayPieceWithKeyboard(pieceId) {
+  if (levelWon) return;
+  setKeyboardActive(true);
+  const picked = beginKeyboardCarryFromTray(kbState, { level, pieces, pieceId });
+  if (!picked) return;
+  selectedId = picked.id;
+  pieces = [...pieces.filter((item) => item.id !== picked.id), picked];
+  audio.ensure();
+  audio.playPickup();
+  haptics.pickup();
+  updateHud({ silentRules: true });
+  kbFocusLayer.focusBoard();
+  announceKeyboardStatus();
+}
+
+function handleBoardCursorMove(dx, dy) {
+  if (levelWon) return;
+  setKeyboardActive(true);
+  const { moved, x, y } = moveKeyboardBoardCursor(kbState, { level, pieces, dx, dy });
+  if (moved) {
+    haptics.gridTick();
+  }
+  if (kbState.carry) {
+    const carried = pieces.find((item) => item.id === kbState.carry.pieceId);
+    if (
+      carried &&
+      coachHelp?.kind === "drop" &&
+      canPlace(carried.id, x, y, rotateCells(carried.cells, carried.rot))
+    ) {
+      coachHelp = null;
+    }
+  } else {
+    const hit = getPieceAtBoardCell(pieces, x, y);
+    selectedId = hit ? hit.id : null;
+  }
+  updateHud({ silentRules: true });
+  announceKeyboardStatus();
+}
+
+function activateBoardCursorWithKeyboard() {
+  if (levelWon) return;
+  setKeyboardActive(true);
+
+  if (kbState.carry) {
+    const p = pieces.find((item) => item.id === kbState.carry.pieceId);
+    if (!p) {
+      kbState.carry = null;
+      return;
+    }
+    const preview = getKeyboardPreview(kbState, { level, pieces });
+    if (!preview || preview.mode !== "carry") return;
+    const { gx, gy, cells, worldCells, issue } = preview;
+
+    if (!issue) {
+      const { fromBoard, origX, origY, origRot } = kbState.carry;
+      const targetRot = p.rot;
+      kbState.carry = null;
+
+      if (fromBoard && gx === origX && gy === origY && areShapesEquivalent(p.cells, targetRot, origRot)) {
+        p.placed = true;
+        p.gridX = origX;
+        p.gridY = origY;
+        p.rot = targetRot;
+        selectedId = p.id;
+        audio.ensure();
+        audio.playPlace(pieces.filter((item) => item.placed).length / pieces.length);
+        updateHud();
+        announceKeyboardStatus(`「${p.name}」保持在原位。`);
+        return;
+      }
+
+      if (fromBoard) {
+        p.placed = true;
+        p.gridX = origX;
+        p.gridY = origY;
+        p.rot = origRot;
+      }
+      pushUndo();
+      p.placed = true;
+      p.gridX = gx;
+      p.gridY = gy;
+      p.rot = targetRot;
+      pieces = [...pieces.filter((item) => item.id !== p.id), p];
+      clearMoveHelp();
+      if (!fromBoard) advanceTutorialAfterDrop(p);
+      moveCount++;
+      setStoryText(level.intro);
+      hoveredId = null;
+
+      const ratio = pieces.filter((item) => item.placed).length / pieces.length;
+      audio.ensure();
+      audio.playPlace(ratio);
+      haptics.place();
+      vfx.onPiecePlaced(p.id, worldCells, layout.boardRect, layout.cellSize, p.accent, ratio);
+
+      const nextTray = resolveNextTrayPiece(kbState, pieces, p.traySlot);
+      if (nextTray) {
+        kbState.zone = "tray";
+        selectedId = nextTray.id;
+      } else {
+        kbState.zone = "board";
+        selectedId = null;
+      }
+      arrangeTrayPieces();
+      updateHud();
+      persistActiveSnapshot();
+      checkWin();
+
+      if (!levelWon) {
+        getPrimaryWorkbenchFocusTarget()?.focus({ preventScroll: true });
+        announceKeyboardStatus(
+          nextTray
+            ? `已放入「${p.name}」，下一件待收纳：「${nextTray.name}」。`
+            : `已放入「${p.name}」。`,
+        );
+      }
+      return;
+    }
+
+    p.invalidTimer = 0.34;
+    kbInvalidFlashSec = 0.4;
+    audio.ensure();
+    audio.playInvalid();
+    haptics.invalid();
+    const sz = getShapeSize(cells);
+    const centerX = layout.boardRect.x + (gx + sz.w / 2) * layout.cellSize;
+    const centerY = layout.boardRect.y + (gy + sz.h / 2) * layout.cellSize;
+    vfx.onPieceInvalid(p.id, centerX, centerY);
+    explainRejectedDrop(p, issue, { immediate: true });
+    updateHud({ silentRules: true });
+    announceKeyboardStatus(`无法放置「${p.name}」：${formatPlacementIssueReason(issue)}，请用方向键换个空位。`);
+    return;
+  }
+
+  const hitPiece = getPieceAtBoardCell(pieces, kbState.cursorX, kbState.cursorY);
+  if (hitPiece) {
+    beginKeyboardCarryFromBoard(kbState, pieces, hitPiece.id);
+    selectedId = hitPiece.id;
+    pieces = [...pieces.filter((item) => item.id !== hitPiece.id), hitPiece];
+    audio.ensure();
+    audio.playPickup();
+    haptics.pickup();
+    updateHud({ silentRules: true });
+    announceKeyboardStatus(`已拿起「${hitPiece.name}」，用方向键移动，Enter 放下，Backspace 放回待收纳区。`);
+    return;
+  }
+
+  const decor = level.blocked.find((b) => b.x === kbState.cursorX && b.y === kbState.cursorY);
+  if (decor) {
+    triggerDecorInteract(decor);
+    announceKeyboardStatus(`轻轻碰了碰${decor.label || "箱中小装饰"}。`);
+    return;
+  }
+
+  const selectedUnplaced = selectedId
+    ? pieces.find((item) => item.id === selectedId && !item.placed)
+    : null;
+  if (selectedUnplaced) {
+    pickupTrayPieceWithKeyboard(selectedUnplaced.id);
+    return;
+  }
+
+  const nextTray = resolveNextTrayPiece(kbState, pieces);
+  if (nextTray) {
+    kbState.zone = "tray";
+    selectedId = nextTray.id;
+    updateHud({ silentRules: true });
+    kbFocusLayer.focusPiece(nextTray.id);
+    announceKeyboardStatus();
+  }
+}
+
+function returnBoardPieceToTrayWithKeyboard() {
+  if (levelWon) return;
+  setKeyboardActive(true);
+
+  if (kbState.carry) {
+    if (!kbState.carry.fromBoard) {
+      const canceled = cancelActiveKeyboardCarry();
+      if (canceled?.piece) {
+        selectedId = canceled.piece.id;
+        updateHud({ silentRules: true });
+        kbFocusLayer.focusPiece(canceled.piece.id);
+        announceKeyboardStatus(`已回到待收纳区：「${canceled.piece.name}」。`);
+      }
+      return;
+    }
+
+    const { pieceId, origX, origY, origRot } = kbState.carry;
+    const p = pieces.find((item) => item.id === pieceId);
+    kbState.carry = null;
+    if (!p) return;
+    p.placed = true;
+    p.gridX = origX;
+    p.gridY = origY;
+    p.rot = origRot;
+    pushUndo();
+    p.placed = false;
+    const freedHintSpace = coachHelp?.kind === "move" && coachHelp.pieceIds.includes(p.id);
+    clearMoveHelp();
+    if (freedHintSpace) {
+      coachHelp = { kind: "clue", label: "接着整理", text: "空位让出来了。点「看位置」看看下一件。" };
+    }
+    moveCount++;
+    setStoryText(level.intro);
+    audio.ensure();
+    audio.playUndo();
+    haptics.pickup();
+    kbState.zone = "tray";
+    kbState.trayPieceId = p.id;
+    selectedId = p.id;
+    arrangeTrayPieces();
+    const { cx, cy } = getPieceVisualCenter(p);
+    vfx.onPieceReturned(p.id, cx, cy);
+    updateHud();
+    persistActiveSnapshot();
+    kbFocusLayer.focusPiece(p.id);
+    announceKeyboardStatus(`已将「${p.name}」放回待收纳区。`);
+    return;
+  }
+
+  const hitPiece = getPieceAtBoardCell(pieces, kbState.cursorX, kbState.cursorY);
+  if (!hitPiece) return;
+  pushUndo();
+  hitPiece.placed = false;
+  const freedHintSpace = coachHelp?.kind === "move" && coachHelp.pieceIds.includes(hitPiece.id);
+  clearMoveHelp();
+  if (freedHintSpace) {
+    coachHelp = { kind: "clue", label: "接着整理", text: "空位让出来了。点「看位置」看看下一件。" };
+  }
+  moveCount++;
+  setStoryText(level.intro);
+  audio.ensure();
+  audio.playUndo();
+  haptics.pickup();
+  selectedId = null;
+  arrangeTrayPieces();
+  const { cx, cy } = getPieceVisualCenter(hitPiece);
+  vfx.onPieceReturned(hitPiece.id, cx, cy);
+  updateHud();
+  persistActiveSnapshot();
+  announceKeyboardStatus(`已将「${hitPiece.name}」放回待收纳区。`);
+}
+
+function cyclePieceWithKeyboard(step) {
+  if (levelWon) return;
+  const next = cycleKeyboardPiece(kbState, { level, pieces, step });
+  if (!next) return;
+  setKeyboardActive(true);
+  selectedId = next.id;
+  audio.ensure();
+  audio.playPickup();
+  haptics.pickup();
+  updateHud({ silentRules: true });
+  if (kbState.carry) {
+    kbFocusLayer.focusBoard();
+  } else {
+    kbFocusLayer.focusPiece(next.id);
+  }
+  announceKeyboardStatus();
+}
+
+// 键盘全局快捷键
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (handleNavigateBack()) e.preventDefault();
     return;
   }
   if (activeScreen !== elApp || elSoundMenu.open) return;
-  if (e.key === "r" || e.key === "R") {
-    if (selectedId) rotatePiece(selectedId);
-  } else if (e.key === "z" || e.key === "Z") {
+
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === "z" || e.key === "Z")) {
+    e.preventDefault();
     doUndo();
-  } else if (e.key === "h" || e.key === "H") {
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+  if (e.key === "r" || e.key === "R") {
+    const targetId = selectedId || (kbState.active && kbState.zone === "tray" ? kbState.trayPieceId : null);
+    if (targetId) {
+      selectedId = targetId;
+      rotatePiece(targetId);
+    }
+    return;
+  }
+  if (e.key === "z" || e.key === "Z") {
+    doUndo();
+    return;
+  }
+  if (e.key === "h" || e.key === "H") {
     showHint();
+    return;
+  }
+  if (e.key === "[" || e.key === "]") {
+    e.preventDefault();
+    cyclePieceWithKeyboard(e.key === "[" ? -1 : 1);
+    return;
+  }
+  if (/^[1-9]$/.test(e.key) && !levelWon) {
+    const slotIdx = Number(e.key) - 1;
+    const targetPiece = pieces.find((item) => item.traySlot === slotIdx);
+    if (!targetPiece) return;
+    e.preventDefault();
+    if (!targetPiece.placed) {
+      pickupTrayPieceWithKeyboard(targetPiece.id);
+    } else {
+      cancelActiveKeyboardCarry();
+      setKeyboardActive(true);
+      kbState.zone = "board";
+      kbState.cursorX = targetPiece.gridX;
+      kbState.cursorY = targetPiece.gridY;
+      selectedId = targetPiece.id;
+      updateHud({ silentRules: true });
+      kbFocusLayer.focusBoard();
+      announceKeyboardStatus();
+    }
+    return;
+  }
+
+  const arrowFallback = {
+    ArrowLeft: [-1, 0],
+    ArrowRight: [1, 0],
+    ArrowUp: [0, -1],
+    ArrowDown: [0, 1],
+  }[e.key];
+  if (arrowFallback && !levelWon) {
+    if (kbState.carry) {
+      e.preventDefault();
+      kbFocusLayer.focusBoard();
+      handleBoardCursorMove(arrowFallback[0], arrowFallback[1]);
+    } else if (document.activeElement === document.body || document.activeElement === elApp) {
+      e.preventDefault();
+      setKeyboardActive(true);
+      getPrimaryWorkbenchFocusTarget()?.focus({ preventScroll: true });
+    }
   }
 });
 
 function doUndo() {
+  if (kbState.carry && undoStack.length === 0 && !levelWon) {
+    const canceled = cancelActiveKeyboardCarry({ announce: true });
+    audio.ensure();
+    audio.playUndo();
+    if (canceled?.fromBoard) {
+      kbFocusLayer.focusBoard();
+    } else if (canceled?.piece) {
+      kbFocusLayer.focusPiece(canceled.piece.id);
+    }
+    return;
+  }
   if (undoStack.length === 0 || levelWon) return;
+  const hadBoardFocus = kbFocusLayer.hasBoardFocus();
+  const hadTrayFocus = kbFocusLayer.hasTrayFocus();
+  kbState.carry = null;
   const snap = undoStack.pop();
+  let restoredToTrayPiece = null;
+  let movedOnBoardPiece = null;
   for (const s of snap) {
     const p = pieces.find((item) => item.id === s.id);
     if (p) {
-      if (p.placed !== s.placed || p.gridX !== s.gridX || p.gridY !== s.gridY || p.rot !== s.rot) {
+      const wasPlaced = p.placed;
+      const changed = p.placed !== s.placed || p.gridX !== s.gridX || p.gridY !== s.gridY || p.rot !== s.rot;
+      if (changed) {
         vfx.clearPieceMotion(p.id);
+        if (wasPlaced && !s.placed) {
+          restoredToTrayPiece = p;
+        } else if (s.placed) {
+          movedOnBoardPiece = p;
+        }
       }
       p.placed = s.placed;
       p.gridX = s.gridX;
@@ -1487,14 +2138,40 @@ function doUndo() {
       p.rot = s.rot;
     }
   }
+  audio.ensure();
   audio.playUndo();
   haptics.pickup();
   clearMoveHelp();
   if (tutorial && !pieces.some((p) => p.placed)) tutorial = { phase: "drag", pieceId: "onigiri" };
   setStoryText(level.intro);
+  if (kbState.active) {
+    if (restoredToTrayPiece) {
+      kbState.zone = "tray";
+      kbState.trayPieceId = restoredToTrayPiece.id;
+      selectedId = restoredToTrayPiece.id;
+    } else if (movedOnBoardPiece) {
+      kbState.zone = "board";
+      kbState.trayPieceId = null;
+      kbState.cursorX = movedOnBoardPiece.gridX;
+      kbState.cursorY = movedOnBoardPiece.gridY;
+      selectedId = movedOnBoardPiece.id;
+    } else {
+      const nextTray = resolveNextTrayPiece(kbState, pieces);
+      if (hadBoardFocus && !nextTray) {
+        kbState.zone = "board";
+      } else if (nextTray && (hadTrayFocus || hadBoardFocus)) {
+        kbState.zone = "tray";
+        selectedId = nextTray.id;
+      }
+    }
+  }
   arrangeTrayPieces();
   updateHud();
   persistActiveSnapshot();
+  if (kbState.active && (hadBoardFocus || hadTrayFocus)) {
+    getPrimaryWorkbenchFocusTarget()?.focus({ preventScroll: true });
+  }
+  announceKeyboardStatus("已撤销上一步操作。");
   const conflict = pieces.every((p) => p.placed) && findRuleConflict();
   if (conflict) {
     explainRuleConflict(conflict, true);
@@ -1890,6 +2567,7 @@ function handleApplyBackupRestore() {
 
 function openChapters(initialTab = activeHandbookTab) {
   elSoundMenu.open = false;
+  cancelActiveKeyboardCarry();
   clearPendingBackupRestore();
   if (!backupBusy) {
     setBackupStatus("仅备份收藏进度，保存在本地文件", "neutral");
@@ -1953,6 +2631,7 @@ function refreshTitleScreenButton() {
 // 按钮事件绑定
 elBrandHome.addEventListener("click", () => {
   clearWinTimers();
+  cancelActiveKeyboardCarry();
   persistActiveSnapshot();
   audio.ensure();
   audio.playPickup();
@@ -1967,7 +2646,15 @@ btnStart.addEventListener("click", () => {
   haptics.pickup();
   const saved = loadSnapshot();
   if (saved) {
-    if (levelWon || level.id !== saved.level.id) {
+    const alreadyLoaded =
+      !levelWon &&
+      isRuntimeMatchingSnapshot(saved.snapshot, {
+        level,
+        pieces,
+        moveCount,
+        hintsUsed,
+      });
+    if (!alreadyLoaded) {
       syncLevelIndexForSnapshot(saved);
       applyLevelObject(saved.level, {
         animateTransition: false,
@@ -2136,12 +2823,12 @@ bindDockAction(btnCoachDismiss, () => {
   if (tutorial) finishTutorial();
   else coachHelp = null;
   updateCoach();
-  if (!coachDisplay) canvas.parentElement.focus({ preventScroll: true });
+  if (!coachDisplay) getPrimaryWorkbenchFocusTarget()?.focus({ preventScroll: true });
 });
 btnReset.addEventListener("click", () => {
   audio.playUndo();
   haptics.pickup();
-  clearSnapshot();
+  clearActiveSnapshot();
   applyLevelObject(level, { animateTransition: false, rememberStoryProgress: false });
 });
 btnNewRandom.addEventListener("click", () => {
@@ -2168,7 +2855,7 @@ btnReplay.addEventListener("click", () => {
     openChapters("postcards");
     return;
   }
-  clearSnapshot();
+  clearActiveSnapshot();
   applyLevelObject(level, { animateTransition: true, rememberStoryProgress: false });
 });
 
@@ -2233,28 +2920,6 @@ function drawWorkbenchPanel(panel, title, detail, isTray = false) {
   ctx.restore();
 }
 
-function drawTrayGuides() {
-  ctx.save();
-  ctx.strokeStyle = "rgba(151, 107, 67, 0.38)";
-  ctx.setLineDash([3, 4]);
-  ctx.fillStyle = "#6f5341";
-  ctx.font = '600 11px "Noto Sans SC", "Microsoft YaHei", sans-serif';
-  ctx.textBaseline = "middle";
-  ctx.textAlign = "center";
-  for (const p of pieces) {
-    const cells = rotateCells(p.cells, p.rot);
-    const { w, h } = getShapeSize(cells);
-    const s = p.trayCellSize;
-    roundRectPath(ctx, p.trayX - 4, p.trayY - 4, w * s + 8, h * s + 8, 11);
-    ctx.stroke();
-    if (p.trayLabel && !p.placed && drag?.pieceId !== p.id) {
-      const { x, y, width } = p.trayLabel;
-      ctx.fillText(p.name, x, y, width);
-    }
-  }
-  ctx.restore();
-}
-
 function drawCoachCells(cells, outline, fill) {
   if (!cells?.length) return;
   const { boardRect: board, cellSize } = layout;
@@ -2277,6 +2942,9 @@ function render(ts) {
   const dt = Math.min(0.05, (ts - lastTs) / 1000);
   lastTs = ts;
   time += dt;
+  if (kbInvalidFlashSec > 0) {
+    kbInvalidFlashSec = Math.max(0, kbInvalidFlashSec - dt);
+  }
 
   vfx.update(dt, time);
 
@@ -2293,11 +2961,21 @@ function render(ts) {
   // 2. 季节主题氛围光与天气粒子层（樱花/细雨/萤火虫/秋叶热气/初雪/猫窝微尘）
   vfx.drawBackground(ctx, viewW, viewH, time);
 
+  const kbPreview = !drag ? getKeyboardPreview(kbState, { level, pieces }) : null;
   const activePieceId = drag?.pieceId || hoveredId || selectedId;
   const activePiece = pieces.find((p) => p.id === activePieceId);
-  drawWorkbenchPanel(layout.boxPanel, "收纳盘", `${level.cols} × ${level.rows}`);
-  drawWorkbenchPanel(layout.trayPanel, "待收纳", activePiece?.name || `剩余 ${pieces.length - lastPlacedCount} 件`, true);
-  drawTrayGuides();
+  const { boxDetail, trayDetail } = getWorkbenchHeaderDetails({
+    level,
+    pieces,
+    placedCount: lastPlacedCount,
+    kbState,
+    kbPreview,
+    activePiece,
+    levelWon,
+  });
+  drawWorkbenchPanel(layout.boxPanel, "收纳盘", boxDetail);
+  drawWorkbenchPanel(layout.trayPanel, "待收纳", trayDetail, true);
+  drawTrayFocusGuides(ctx, { pieces, kbState, drag, levelWon });
 
   // 更新障碍互动弹跳与过关盖箱进度
   for (const k of Object.keys(decorPulse)) {
@@ -2316,6 +2994,15 @@ function render(ts) {
   // 5. 保留轮廓，方便触屏玩家看清形状再操作。
   drawCoachCells(coachDisplay?.targetCells, "#56733e", "rgba(156, 186, 104, 0.36)");
   drawCoachCells(coachDisplay?.placement?.worldCells, "#a16b27", "rgba(244, 199, 93, 0.45)");
+  if (kbPreview?.mode === "carry") {
+    drawKeyboardTargetCells(ctx, {
+      kbPreview,
+      boardRect: layout.boardRect,
+      cellSize: layout.cellSize,
+      invalidFlashSec: kbInvalidFlashSec,
+      levelWon,
+    });
+  }
 
   // 6. 拖拽中的磁吸预览影（基于防遮挡抬高后的有效坐标）
   if (drag && drag.moved) {
@@ -2361,22 +3048,37 @@ function render(ts) {
   }
 
   // 7. 绘制所有非拖拽中物件（叠加 VFX 弹性缩放与旋转插值变换）
+  const isTrayFocusMode = kbState.active && !kbState.carry && kbState.zone === "tray";
   for (const p of pieces) {
     if (drag && drag.pieceId === p.id && drag.moved) continue;
     if (p.invalidTimer > 0) p.invalidTimer = Math.max(0, p.invalidTimer - dt);
+    const isCarriedByKb = kbState.carry?.pieceId === p.id && !drag;
+    if (isCarriedByKb && kbState.carry.fromBoard) continue;
     const { x, y, s } = getPieceRenderParams(p);
     const cells = rotateCells(p.cells, p.rot);
     const tf = vfx.getPieceTransform(p.id);
+    const isInspectHit = kbPreview?.mode === "inspect" && kbPreview.hitPiece?.id === p.id;
+    const isTrayFocused = isTrayFocusMode && kbState.trayPieceId === p.id && !p.placed;
     drawPiece(ctx, p, cells, x, y, s, {
       ...tf,
-      selected: selectedId === p.id,
+      selected: selectedId === p.id || isInspectHit,
       hintGlow: coachDisplay?.pieceIds?.includes(p.id),
       invalid: p.invalidTimer > 0,
       scale: 1,
-      lifted: hoveredId === p.id && !drag,
+      alpha: isCarriedByKb ? 0.3 : 1,
+      lifted: (hoveredId === p.id && !drag) || isTrayFocused || isInspectHit,
     });
   }
 
+  if (kbPreview?.mode === "inspect") {
+    drawKeyboardTargetCells(ctx, {
+      kbPreview,
+      boardRect: layout.boardRect,
+      cellSize: layout.cellSize,
+      invalidFlashSec: kbInvalidFlashSec,
+      levelWon,
+    });
+  }
   drawCoachCells(coachDisplay?.markedCells, "#a6542d", "rgba(255, 195, 111, 0.19)");
 
   // 8. 过关盖箱系丝带动画（置于顶层特效之前，让箱盖金光扫过盖面！）
@@ -2386,6 +3088,18 @@ function render(ts) {
 
   // 9. 棋盘顶层特效（落格波纹、规则金线、2.5D 彩带雨、盖箱流光与关卡切换转场）
   vfx.drawBoardOverlay(ctx, layout.boardRect, layout.cellSize, time);
+
+  if (kbPreview?.mode === "carry") {
+    drawKeyboardCarriedPiece(ctx, {
+      kbPreview,
+      boardRect: layout.boardRect,
+      cellSize: layout.cellSize,
+      invalidFlashSec: kbInvalidFlashSec,
+      pieceTransform: vfx.getPieceTransform(kbPreview.piece.id),
+      reducedMotion: vfx.reducedMotion,
+      levelWon,
+    });
+  }
 
   // 10. 当前拖拽中的置顶物件 + 触屏防遮挡虚线牵引锚点
   if (drag && drag.moved) {
