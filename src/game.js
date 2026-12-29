@@ -46,6 +46,19 @@ import {
   millisecondsUntilDailyReset,
 } from "./daily.js";
 import {
+  applyBackupToProgress,
+  formatBackupFileName,
+  parseAndValidateBackup,
+  serializeCollectionBackup,
+  summarizeCollectionProgress,
+} from "./backup.js";
+import {
+  exportBackupFile,
+  isNativeAndroidBackupAvailable,
+  pickNativeBackupFile,
+  readWebBackupFile,
+} from "./backup-io.js";
+import {
   applySnapshotToPieces,
   createLevelSnapshot,
   formatSnapshotLabel,
@@ -111,6 +124,18 @@ const elEmptyPostcards = document.getElementById("empty-postcards");
 const elEmptyCompendium = document.getElementById("empty-compendium");
 const elCompendiumPending = document.getElementById("compendium-pending");
 const elCompendiumPendingTitle = document.getElementById("compendium-pending-title");
+const elBackupConfirm = document.getElementById("backup-confirm");
+const elBackupConfirmTitle = document.getElementById("backup-confirm-title");
+const elBackupConfirmTime = document.getElementById("backup-confirm-time");
+const elBackupConfirmSummary = document.getElementById("backup-confirm-summary");
+const elBackupConfirmNote = document.getElementById("backup-confirm-note");
+const elBackupStatus = document.getElementById("backup-status");
+const btnBackupCurrentFirst = document.getElementById("btn-backup-current-first");
+const btnBackupCancel = document.getElementById("btn-backup-cancel");
+const btnBackupApply = document.getElementById("btn-backup-apply");
+const btnBackupExport = document.getElementById("btn-backup-export");
+const btnBackupImport = document.getElementById("btn-backup-import");
+const inputBackupFile = document.getElementById("input-backup-file");
 const elTabPanels = {
   chapters: document.getElementById("tab-panel-chapters"),
   postcards: document.getElementById("tab-panel-postcards"),
@@ -210,6 +235,8 @@ let dailyChallengeCard = null;
 let displayedDailyKey;
 let dailyResetTimer;
 let postcardReadbackChapterIdx = null; // 非 null 表示从「时光明信片册」点开回看
+let pendingBackupRestore = null;
+let backupBusy = false;
 
 // 拖拽状态（含触屏防手指遮挡偏移 touchLift）
 let drag = null;
@@ -1617,8 +1644,13 @@ function handleNavigateBack() {
     openChapters("postcards");
     return true;
   }
-  // 2. 若拾光手册打开中，关闭手册
+  // 2. 若拾光手册打开中，优先取消待确认恢复预览，再关闭手册
   if (elChaptersOverlay.classList.contains("visible")) {
+    if (pendingBackupRestore) {
+      clearPendingBackupRestore();
+      setBackupStatus("已取消恢复，原有收藏未改动。", "neutral");
+      return true;
+    }
     elChaptersOverlay.classList.remove("visible");
     elChaptersOverlay.setAttribute("aria-hidden", "true");
     return true;
@@ -2194,11 +2226,14 @@ function syncChapterDailyStatus(todayKey) {
 
   if (!dailyChallengeCard) return;
   const todayEntry = progress.daily[todayKey];
+  const dailyDetail = Number.isInteger(todayEntry?.bestMoves)
+    ? `今日已完成（最佳 ${todayEntry.bestMoves} 步）`
+    : "今日已完成收纳";
   dailyChallengeCard.innerHTML = `
     <div class="chapter-ico">📅</div>
     <div class="chapter-meta">
       <strong>每日一箱 · ${todayKey}</strong>
-      <span>${todayEntry ? `今日已完成（最佳 ${todayEntry.bestMoves} 步）` : "全球同题 · 北京时间每日 0 点更新"}</span>
+      <span>${todayEntry ? dailyDetail : "全球同题 · 北京时间每日 0 点更新"}</span>
     </div>
     <span class="chapter-badge visible${todayEntry && todayEntry.noHint ? " gold" : ""}">${
       todayEntry ? (todayEntry.noHint ? "⭐ 已打卡" : "✓ 已打卡") : "今日挑战"
@@ -2350,9 +2385,193 @@ function renderCompendiumTab() {
   updateCollectionProgress(unlockedItems, totalItems, `已收集 ${unlockedItems} / ${totalItems} 件小物`);
 }
 
+function setBackupStatus(text, tone = "neutral") {
+  elBackupStatus.textContent = text;
+  elBackupStatus.dataset.tone = tone;
+}
+
+function setBackupButtonsDisabled(disabled) {
+  backupBusy = disabled;
+  btnBackupExport.disabled = disabled;
+  btnBackupImport.disabled = disabled;
+  btnBackupCurrentFirst.disabled = disabled;
+  btnBackupCancel.disabled = disabled;
+  btnBackupApply.disabled = disabled;
+}
+
+function clearPendingBackupRestore() {
+  const shouldRestoreFocus = elBackupConfirm.contains(document.activeElement);
+  pendingBackupRestore = null;
+  elBackupConfirm.classList.add("hidden");
+  if (shouldRestoreFocus && elChaptersOverlay.classList.contains("visible")) {
+    btnBackupImport.focus({ preventScroll: true });
+  }
+}
+
+function formatBackupSummaryLine(summary) {
+  const parts = [
+    `章节 ${summary.completedCount} / ${summary.totalLevels}`,
+    `明信片 ${summary.postcardCount} 张`,
+  ];
+  if (summary.completedThemePuzzles > 0) {
+    parts.push(`主题拼图 ${summary.completedThemePuzzles} 幅`);
+  }
+  if (summary.noHintCount > 0) {
+    parts.push(`零提示 ${summary.noHintCount} 章`);
+  }
+  parts.push(`打卡 ${summary.dailyCount} 天`);
+  parts.push(`随心箱 ${summary.randomCleared} 只`);
+  return parts.join(" · ");
+}
+
+function renderBackupConfirm(validated) {
+  const { summary } = validated;
+  const currentSummary = summarizeCollectionProgress(progress, {
+    levels: LEVELS,
+    levelGroups: LEVEL_GROUPS,
+  });
+
+  elBackupConfirmTitle.textContent = "确认恢复收藏";
+  elBackupConfirmTime.textContent = summary.exportedAtLabel ? `备份于 ${summary.exportedAtLabel}` : "";
+  elBackupConfirmSummary.textContent = `将恢复：${formatBackupSummaryLine(summary)}`;
+
+  const notes = [
+    currentSummary.hasAnyProgress
+      ? "确认后将替换本机现有收藏（音频偏好与未完成棋盘不受影响）。"
+      : "本机暂无收藏记录，确认后将写入以上内容（音频偏好与未完成棋盘不受影响）。",
+  ];
+  if (summary.unknownLevelCount > 0) {
+    notes.push(`已忽略 ${summary.unknownLevelCount} 个当前版本未收录的章节。`);
+  }
+  elBackupConfirmNote.textContent = notes.join(" ");
+  btnBackupCurrentFirst.classList.toggle("hidden", !currentSummary.hasAnyProgress);
+  elBackupConfirm.classList.remove("hidden");
+}
+
+async function handleExportBackup({ fromConfirm = false } = {}) {
+  if (backupBusy) return;
+  audio.ensure();
+  const fileName = formatBackupFileName(getTodayDateKey());
+  const content = serializeCollectionBackup(progress, { levels: LEVELS });
+
+  setBackupButtonsDisabled(true);
+  const result = await exportBackupFile({ fileName, content });
+  setBackupButtonsDisabled(false);
+
+  if (result.status === "exported") {
+    audio.playPickup();
+    haptics.pickup();
+    setBackupStatus(
+      fromConfirm ? "已备份当前收藏，可放心确认恢复。" : `已导出备份：${fileName}`,
+      "ok",
+    );
+    return;
+  }
+  if (result.status === "shared") {
+    audio.playPickup();
+    haptics.pickup();
+    setBackupStatus(
+      fromConfirm ? "已打开分享面板，保存后再点击确认恢复。" : "已打开分享面板，请保存备份文件。",
+      "ok",
+    );
+    return;
+  }
+  if (result.status === "cancelled") {
+    setBackupStatus("已取消备份导出。", "neutral");
+    return;
+  }
+  audio.playInvalid();
+  haptics.invalid();
+  setBackupStatus(result.error || "备份导出失败，请重试。", "warn");
+}
+
+function handleBackupContentPicked({ content, fileName = "" }) {
+  const validated = parseAndValidateBackup(content, {
+    levels: LEVELS,
+    levelGroups: LEVEL_GROUPS,
+  });
+  if (!validated.ok) {
+    clearPendingBackupRestore();
+    audio.playInvalid();
+    haptics.invalid();
+    setBackupStatus(validated.error, "warn");
+    return;
+  }
+
+  pendingBackupRestore = validated;
+  renderBackupConfirm(validated);
+  audio.playPickup();
+  haptics.pickup();
+  setBackupStatus(
+    fileName ? `已读取 ${fileName}，请核对后确认恢复。` : "备份校验通过，请核对后确认恢复。",
+    "ok",
+  );
+}
+
+async function handleImportBackupClick() {
+  if (backupBusy) return;
+  audio.ensure();
+  if (isNativeAndroidBackupAvailable()) {
+    setBackupButtonsDisabled(true);
+    const result = await pickNativeBackupFile();
+    setBackupButtonsDisabled(false);
+    if (result.status === "cancelled") {
+      setBackupStatus("已取消选择备份文件。", "neutral");
+      return;
+    }
+    if (result.status === "error") {
+      audio.playInvalid();
+      haptics.invalid();
+      setBackupStatus(result.error || "读取备份文件失败，请重试。", "warn");
+      return;
+    }
+    handleBackupContentPicked(result);
+    return;
+  }
+  inputBackupFile.value = "";
+  inputBackupFile.click();
+}
+
+function handleApplyBackupRestore() {
+  if (!pendingBackupRestore || backupBusy) return;
+  const { restoredData } = pendingBackupRestore;
+  progress = applyBackupToProgress(progress, restoredData, { levels: LEVELS });
+  saveProgress(progress);
+  clearPendingBackupRestore();
+
+  if (tutorial && (progress.firstBoxGuideDone || progress.completed[level.id])) {
+    tutorial = null;
+    updateCoach();
+  }
+
+  // 停留在封面且没有未完成棋盘时，同步预载章节至恢复后的下一章。
+  const currentSnapshot = createLevelSnapshot({ level, pieces, moveCount, hintsUsed });
+  if (
+    elTitleOverlay.classList.contains("visible") &&
+    !loadSnapshot() &&
+    !hasSnapshotProgress(currentSnapshot, level)
+  ) {
+    const targetIdx = progress.lastLevelId
+      ? Math.max(0, LEVELS.findIndex((lvl) => lvl.id === progress.lastLevelId))
+      : 0;
+    loadLevel(targetIdx, { animateTransition: false, rememberStoryProgress: false });
+  }
+
+  refreshTitleScreenButton();
+  syncDailyBadges();
+  switchHandbookTab(activeHandbookTab);
+  audio.playWin();
+  haptics.win();
+  setBackupStatus("收藏已恢复完成（音频偏好与未完成棋盘未受影响）。", "ok");
+}
+
 function openChapters(initialTab = activeHandbookTab) {
   elSoundMenu.open = false;
   cancelActiveKeyboardCarry();
+  clearPendingBackupRestore();
+  if (!backupBusy) {
+    setBackupStatus("仅备份收藏进度，保存在本地文件", "neutral");
+  }
   syncDailyBadges();
   switchHandbookTab(initialTab || "chapters");
   elChaptersOverlay.classList.add("visible");
@@ -2507,8 +2726,53 @@ btnChapters.addEventListener("click", () => {
 });
 
 btnCloseChapters.addEventListener("click", () => {
+  clearPendingBackupRestore();
   elChaptersOverlay.classList.remove("visible");
   elChaptersOverlay.setAttribute("aria-hidden", "true");
+});
+
+btnBackupExport.addEventListener("click", () => {
+  void handleExportBackup();
+});
+
+btnBackupCurrentFirst.addEventListener("click", () => {
+  void handleExportBackup({ fromConfirm: true });
+});
+
+btnBackupImport.addEventListener("click", () => {
+  void handleImportBackupClick();
+});
+
+inputBackupFile.addEventListener("change", async () => {
+  if (backupBusy) return;
+  const file = inputBackupFile.files?.[0];
+  inputBackupFile.value = "";
+  if (!file) return;
+  setBackupButtonsDisabled(true);
+  const result = await readWebBackupFile(file);
+  setBackupButtonsDisabled(false);
+  if (result.status === "cancelled") {
+    return;
+  }
+  if (result.status === "error") {
+    audio.playInvalid();
+    haptics.invalid();
+    setBackupStatus(result.error || "读取备份文件失败，请重试。", "warn");
+    return;
+  }
+  handleBackupContentPicked(result);
+});
+
+btnBackupCancel.addEventListener("click", () => {
+  audio.ensure();
+  audio.playPickup();
+  clearPendingBackupRestore();
+  setBackupStatus("已取消恢复，原有收藏未改动。", "neutral");
+});
+
+btnBackupApply.addEventListener("click", () => {
+  audio.ensure();
+  handleApplyBackupRestore();
 });
 
 document.addEventListener("pointerdown", (event) => {

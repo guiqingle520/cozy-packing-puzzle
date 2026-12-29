@@ -234,6 +234,30 @@
         <h4 class="handbook-section-title" id="compendium-pending-title">待收集章节</h4>
         <div class="compendium-pending" id="compendium-pending"></div>
       </div>
+
+      <section class="handbook-backup" id="handbook-backup" aria-label="收藏备份与恢复">
+        <div class="backup-confirm hidden" id="backup-confirm" role="region" aria-labelledby="backup-confirm-title">
+          <div class="backup-confirm-head">
+            <strong id="backup-confirm-title">确认恢复收藏</strong>
+            <span id="backup-confirm-time"></span>
+          </div>
+          <p class="backup-confirm-summary" id="backup-confirm-summary"></p>
+          <p class="backup-confirm-note" id="backup-confirm-note"></p>
+          <div class="backup-confirm-actions">
+            <button id="btn-backup-current-first" class="ghost-btn hidden" type="button">先备份当前收藏</button>
+            <button id="btn-backup-cancel" class="ghost-btn" type="button">取消</button>
+            <button id="btn-backup-apply" class="primary-btn" type="button">确认恢复</button>
+          </div>
+        </div>
+        <div class="handbook-backup-bar">
+          <p class="backup-status" id="backup-status" role="status" aria-live="polite">仅备份收藏进度，保存在本地文件</p>
+          <div class="handbook-backup-actions">
+            <button id="btn-backup-export" class="ghost-btn" type="button">备份收藏</button>
+            <button id="btn-backup-import" class="ghost-btn" type="button">恢复收藏</button>
+            <input id="input-backup-file" class="hidden" type="file" accept=".json,application/json" aria-label="选择收藏备份文件" />
+          </div>
+        </div>
+      </section>
     </div>
   </div>
 
