@@ -78,13 +78,13 @@ import {
   drawClosingRibbon,
   renderPieceThumbnail,
 } from "./art.js";
+import { loadProgress, saveProgress } from "./progress.js";
 import { audio } from "./audio.js";
 import { showAndroidUpdate } from "./android-update.js";
 import { renderGroupedChapters, renderGroupedPostcards } from "./handbook.js";
 import { haptics } from "./haptics.js";
 import { vfx } from "./vfx.js";
 
-const STORAGE_KEY = "cozy_pack_progress_v1";
 const DOUBLE_CLICK_MS = 340;
 const MAX_UNDO_STEPS = 40;
 const TOUCH_LIFT_MIN_PX = 46;
@@ -155,7 +155,10 @@ const btnChapters = document.getElementById("btn-chapters");
 const btnCloseChapters = document.getElementById("btn-close-chapters");
 const btnBgm = document.getElementById("btn-bgm");
 const btnSound = document.getElementById("btn-sound");
-const elSoundMenu = document.getElementById("sound-menu");
+const btnHaptics = document.getElementById("btn-haptics");
+const btnReduceMotion = document.getElementById("btn-reduce-motion");
+const elSystemMotion = document.getElementById("system-motion");
+const elExperienceMenu = document.getElementById("experience-menu");
 
 const btnRotate = document.getElementById("btn-rotate");
 const btnUndo = document.getElementById("btn-undo");
@@ -316,41 +319,6 @@ const KIND_NOTES = {
   buckle: "拧动发条，让旧时光叮咚作响。",
 };
 
-// 进度持久化（向后兼容旧存档，新增 bgmEnabled 与 daily 打卡统计）
-function loadProgress() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : {};
-    return {
-      completed: parsed.completed && typeof parsed.completed === "object" ? parsed.completed : {},
-      stats: parsed.stats && typeof parsed.stats === "object" ? parsed.stats : {},
-      daily: parsed.daily && typeof parsed.daily === "object" ? parsed.daily : {},
-      randomCleared: Number.isInteger(parsed.randomCleared) ? parsed.randomCleared : 0,
-      lastLevelId: Number.isInteger(parsed.lastLevelId) ? parsed.lastLevelId : null,
-      firstBoxGuideDone: parsed.firstBoxGuideDone === true,
-      muted: Boolean(parsed.muted),
-      bgmEnabled: parsed.bgmEnabled !== undefined ? Boolean(parsed.bgmEnabled) : true,
-    };
-  } catch {
-    return {
-      completed: {},
-      stats: {},
-      daily: {},
-      randomCleared: 0,
-      lastLevelId: null,
-      firstBoxGuideDone: false,
-      muted: false,
-      bgmEnabled: true,
-    };
-  }
-}
-
-function saveProgress(data) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-  } catch {}
-}
-
 function isFirstBoxGuideEligible(lvlObj) {
   return Boolean(
     lvlObj &&
@@ -451,10 +419,13 @@ function syncLevelIndexForSnapshot(saved) {
 let progress = loadProgress();
 audio.muted = progress.muted;
 audio.bgmEnabled = progress.bgmEnabled;
+haptics.setEnabled(progress.hapticsEnabled);
+vfx.reduceMotion = progress.reduceMotion;
 
-function syncAudioButtons() {
+function syncExperienceSettings() {
   btnSound.setAttribute("aria-pressed", String(!audio.muted));
   btnBgm.setAttribute("aria-pressed", String(audio.bgmEnabled));
+  btnHaptics.setAttribute("aria-pressed", String(haptics.enabled));
 }
 
 function syncDailyBadges(todayKey = getTodayDateKey()) {
@@ -469,7 +440,20 @@ function syncDailyBadges(todayKey = getTodayDateKey()) {
   }
 }
 
-syncAudioButtons();
+function syncMotionSetting() {
+  btnReduceMotion.setAttribute("aria-pressed", String(progress.reduceMotion));
+  elSystemMotion.textContent = vfx.motion?.matches ? "系统已启用减少动效" : "";
+  elSystemMotion.hidden = !vfx.motion?.matches;
+  document.documentElement.classList.toggle("is-reduced-motion", vfx.reducedMotion);
+  if (vfx.reducedMotion) {
+    vfx.clearDecorativeMotion();
+    decorPulse = {};
+  }
+}
+
+syncExperienceSettings();
+syncMotionSetting();
+vfx.motion?.addEventListener?.("change", syncMotionSetting);
 
 function refreshDailyChallenge() {
   const now = new Date();
@@ -1323,7 +1307,7 @@ function triggerDecorInteract(decor) {
   const br = layout.boardRect;
   audio.ensure();
   const key = decor.kind === "cat_head" || decor.kind === "cat_body" ? "cat" : decor.kind;
-  decorPulse[key] = 1;
+  if (!vfx.reducedMotion) decorPulse[key] = 1;
   const px = br.x + (decor.x + 0.5) * layout.cellSize;
   const py = br.y + (decor.y + (key === "cat" ? 0.35 : 0.5)) * layout.cellSize;
   if (key === "cat") {
@@ -1610,9 +1594,9 @@ canvas.addEventListener("contextmenu", (e) => {
 
 // 统一返回键逻辑（供 Android 物理/手势返回键与桌面 Escape 调用）
 function handleNavigateBack() {
-  if (elSoundMenu.open) {
-    elSoundMenu.open = false;
-    elSoundMenu.querySelector("summary").focus({ preventScroll: true });
+  if (elExperienceMenu.open) {
+    elExperienceMenu.open = false;
+    elExperienceMenu.querySelector("summary").focus({ preventScroll: true });
     return true;
   }
   if (
@@ -2030,7 +2014,7 @@ window.addEventListener("keydown", (e) => {
     if (handleNavigateBack()) e.preventDefault();
     return;
   }
-  if (activeScreen !== elApp || elSoundMenu.open) return;
+  if (activeScreen !== elApp || elExperienceMenu.open) return;
 
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === "z" || e.key === "Z")) {
     e.preventDefault();
@@ -2566,7 +2550,7 @@ function handleApplyBackupRestore() {
 }
 
 function openChapters(initialTab = activeHandbookTab) {
-  elSoundMenu.open = false;
+  elExperienceMenu.open = false;
   cancelActiveKeyboardCarry();
   clearPendingBackupRestore();
   if (!backupBusy) {
@@ -2776,14 +2760,14 @@ btnBackupApply.addEventListener("click", () => {
 });
 
 document.addEventListener("pointerdown", (event) => {
-  if (elSoundMenu.open && !elSoundMenu.contains(event.target)) elSoundMenu.open = false;
+  if (elExperienceMenu.open && !elExperienceMenu.contains(event.target)) elExperienceMenu.open = false;
 });
 
 btnBgm.addEventListener("click", () => {
   const on = audio.toggleBgm();
   progress.bgmEnabled = on;
   saveProgress(progress);
-  syncAudioButtons();
+  syncExperienceSettings();
   haptics.pickup();
 });
 
@@ -2791,7 +2775,21 @@ btnSound.addEventListener("click", () => {
   const muted = audio.toggleMute();
   progress.muted = muted;
   saveProgress(progress);
-  syncAudioButtons();
+  syncExperienceSettings();
+});
+
+btnHaptics.addEventListener("click", () => {
+  haptics.setEnabled(!haptics.enabled);
+  progress.hapticsEnabled = haptics.enabled;
+  saveProgress(progress);
+  syncExperienceSettings();
+});
+
+btnReduceMotion.addEventListener("click", () => {
+  progress.reduceMotion = !progress.reduceMotion;
+  vfx.reduceMotion = progress.reduceMotion;
+  saveProgress(progress);
+  syncMotionSetting();
 });
 
 function bindDockAction(button, activate) {

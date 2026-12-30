@@ -127,38 +127,41 @@
   transition-duration: 85ms;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .progress-pill.vfx-pop,
-  .progress-pill.vfx-pop .progress-track span,
-  .story-strip.vfx-flash,
-  .rule-chip.ok,
-  .rule-chip.warn,
-  .overlay.visible .postcard,
-  .overlay.visible #win-stamp-mark,
-  .overlay.visible .paper-card,
-  .cover.visible .cover-copy,
-  .cover.visible .cover-art { animation: none; }
+:where(.is-reduced-motion) .progress-pill.vfx-pop,
+:where(.is-reduced-motion) .progress-pill.vfx-pop .progress-track span,
+:where(.is-reduced-motion) .story-strip.vfx-flash,
+:where(.is-reduced-motion) .rule-chip.ok,
+:where(.is-reduced-motion) .rule-chip.warn,
+:where(.is-reduced-motion) .overlay.visible .postcard,
+:where(.is-reduced-motion) .overlay.visible #win-stamp-mark,
+:where(.is-reduced-motion) .overlay.visible .paper-card,
+:where(.is-reduced-motion) .cover.visible .cover-copy,
+:where(.is-reduced-motion) .cover.visible .cover-art { animation: none; }
 
-  .progress-track span { transition: none; }
-  .overlay { transition: opacity 110ms ease, visibility 0s linear 110ms; }
-  .overlay.visible { transition-delay: 0s; }
+:where(.is-reduced-motion) .progress-track span { transition: none; }
+:where(.is-reduced-motion) .overlay { transition: opacity 110ms ease, visibility 0s linear 110ms; }
+:where(.is-reduced-motion) .overlay.visible { transition-delay: 0s; }
 
-  .brand-icon,
-  .dock-btn,
-  .icon-btn,
-  .primary-btn,
-  .ghost-btn,
-  .chapter-item,
-  .postcard {
-    transition-property: color, background-color, border-color, box-shadow;
-    transition-duration: 120ms;
-  }
-
-  .brand-icon:hover,
-  .dock-btn:is(:hover, :active):not(:disabled),
-  .icon-btn:is(:hover, :active):not(:disabled),
-  .primary-btn:is(:hover, :active):not(:disabled),
-  .ghost-btn:is(:hover, :active):not(:disabled),
-  .chapter-item:is(:hover, :active):not(:disabled),
-  .overlay.visible .postcard { transform: none; }
+:where(.is-reduced-motion) .brand-icon,
+:where(.is-reduced-motion) .dock-btn,
+:where(.is-reduced-motion) .icon-btn,
+:where(.is-reduced-motion) .primary-btn,
+:where(.is-reduced-motion) .ghost-btn,
+:where(.is-reduced-motion) .chapter-item,
+:where(.is-reduced-motion) .postcard,
+:where(.is-reduced-motion) .mini-postcard,
+:where(.is-reduced-motion) .compendium-item {
+  transition-property: color, background-color, border-color, box-shadow;
+  transition-duration: 120ms;
 }
+
+:where(.is-reduced-motion) .brand-icon:hover,
+:where(.is-reduced-motion) .dock-btn:is(:hover, :active):not(:disabled),
+:where(.is-reduced-motion) .icon-btn:is(:hover, :active):not(:disabled),
+:where(.is-reduced-motion) .primary-btn:is(:hover, :active):not(:disabled),
+:where(.is-reduced-motion) .ghost-btn:is(:hover, :active):not(:disabled),
+:where(.is-reduced-motion) .chapter-item:is(:hover, :active):not(:disabled),
+:where(.is-reduced-motion) .postcard,
+:where(.is-reduced-motion) .overlay.visible .postcard,
+:where(.is-reduced-motion) .mini-postcard:hover,
+:where(.is-reduced-motion) .special-mode-card:hover { transform: none; }

@@ -5,6 +5,13 @@ class CozyHaptics {
     this.lastTickAt = 0;
   }
 
+  setEnabled(enabled) {
+    if (this.enabled === enabled) return;
+    if (!enabled) this.pulse(0);
+    this.enabled = enabled;
+    this.lastTickAt = -Infinity;
+  }
+
   canVibrate() {
     return (
       this.enabled &&
@@ -29,6 +36,7 @@ class CozyHaptics {
 
   // 拖拽跨格：微弱刻度感（带节流避免高频连续震动）
   gridTick() {
+    if (!this.enabled) return;
     const now = performance.now();
     if (now - this.lastTickAt < 48) return;
     this.lastTickAt = now;

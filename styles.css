@@ -154,11 +154,11 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 }
 .nav-btn span { font: 700 17px/1 system-ui, sans-serif; color: var(--accent-matcha-dark); }
 #btn-chapters { background: #f0f3d8; border-color: #bac58c; }
-.sound-menu { position: relative; z-index: 4; }
-.sound-menu summary { list-style: none; }
-.sound-menu summary::-webkit-details-marker { display: none; }
-.sound-menu[open] .nav-btn { background: #ffe7b9; border-color: var(--outline); }
-.sound-menu-panel {
+.experience-menu { position: relative; z-index: 4; }
+.experience-menu summary { list-style: none; }
+.experience-menu summary::-webkit-details-marker { display: none; }
+.experience-menu[open] .nav-btn { background: #ffe7b9; border-color: var(--outline); }
+.experience-menu-panel {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
@@ -169,7 +169,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   border-radius: 13px;
   box-shadow: 0 4px 0 #82502c50, 0 8px 16px var(--shadow);
 }
-.sound-setting {
+.experience-setting {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -182,8 +182,13 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   font-size: 13px;
   font-weight: 700;
 }
-.sound-setting:hover { background: #f6ecd8; }
-.sound-state::after {
+.experience-note {
+  margin: 4px 8px;
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+.experience-setting:hover { background: #f6ecd8; }
+.experience-state::after {
   content: "关";
   display: block;
   padding: 2px 7px;
@@ -192,7 +197,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   color: var(--ink-soft);
   font-size: 11px;
 }
-.sound-setting[aria-pressed="true"] .sound-state::after { content: "开"; background: #dcebc0; color: var(--accent-matcha-dark); }
+.experience-setting[aria-pressed="true"] .experience-state::after { content: "开"; background: #dcebc0; color: var(--accent-matcha-dark); }
 
 .scene-header {
   display: grid;
