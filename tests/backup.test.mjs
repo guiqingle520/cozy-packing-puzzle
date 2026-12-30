@@ -60,6 +60,8 @@ test("backup: 导出并在空白存档恢复，收藏、明信片拼图、最佳
     firstBoxGuideDone: true,
     muted: true,
     bgmEnabled: false,
+    hapticsEnabled: true,
+    reduceMotion: false,
   });
 
   const exportedAt = "2026-12-28T06:30:00.000Z";
@@ -85,7 +87,9 @@ test("backup: 导出并在空白存档恢复，收藏、明信片拼图、最佳
   assert.equal(validated.summary.unknownLevelCount, 0);
   assert.equal(validated.summary.exportedAtLabel, "2026-12-28 14:30");
 
-  const blankTarget = createBlankProgress({ muted: false, bgmEnabled: true });
+  const blankTarget = createBlankProgress({
+    muted: false, bgmEnabled: true, hapticsEnabled: false, reduceMotion: true,
+  });
   const restored = applyBackupToProgress(blankTarget, validated.restoredData, { levels: LEVELS });
 
   assert.deepEqual(restored.completed, { 1: true, 17: true, 20: true, 21: true, 22: true });
@@ -95,9 +99,11 @@ test("backup: 导出并在空白存档恢复，收藏、明信片拼图、最佳
   assert.equal(restored.firstBoxGuideDone, true);
   assert.equal(restored.lastLevelId, 2);
   assert.equal(computeDailyStreak(restored.daily, "2026-12-28"), 2);
-  // 设备本地音频偏好不被备份覆盖
+  // 设备本地体验偏好不被备份覆盖
   assert.equal(restored.muted, false);
   assert.equal(restored.bgmEnabled, true);
+  assert.equal(restored.hapticsEnabled, false);
+  assert.equal(restored.reduceMotion, true);
 });
 
 test("backup: 旧版备份迁移保留已知收藏且不解锁新关卡，未知未来章节被过滤", () => {

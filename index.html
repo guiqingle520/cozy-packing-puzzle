@@ -40,11 +40,19 @@
       <nav class="top-actions" aria-label="游戏导航">
         <button id="btn-daily" class="icon-btn nav-btn" type="button"><span aria-hidden="true">◷</span>每日一箱</button>
         <button id="btn-chapters" class="icon-btn nav-btn" type="button"><span aria-hidden="true">▤</span>拾光手册</button>
-        <details class="sound-menu" id="sound-menu">
-          <summary class="icon-btn nav-btn"><span aria-hidden="true">♪</span>声音</summary>
-          <div class="sound-menu-panel" aria-label="声音设置">
-            <button id="btn-bgm" class="sound-setting" type="button" aria-pressed="true">背景音乐 <span class="sound-state" aria-hidden="true"></span></button>
-            <button id="btn-sound" class="sound-setting" type="button" aria-pressed="true">交互音效 <span class="sound-state" aria-hidden="true"></span></button>
+        <details class="experience-menu" id="experience-menu">
+          <summary class="icon-btn nav-btn">体验设置</summary>
+          <div class="experience-menu-panel" role="group" aria-label="体验设置">
+            <button id="btn-bgm" class="experience-setting" type="button" aria-pressed="true">背景音乐 <span class="experience-state" aria-hidden="true"></span></button>
+            <button id="btn-sound" class="experience-setting" type="button" aria-pressed="true">交互音效 <span class="experience-state" aria-hidden="true"></span></button>
+            <button id="btn-haptics" class="experience-setting" type="button" aria-pressed="true">
+              触觉震动 <span class="experience-state" aria-hidden="true"></span>
+            </button>
+            <button id="btn-reduce-motion" class="experience-setting" type="button" aria-pressed="false"
+                    aria-describedby="system-motion">
+              减少动效 <span class="experience-state" aria-hidden="true"></span>
+            </button>
+            <p id="system-motion" class="experience-note" hidden></p>
           </div>
         </details>
       </nav>

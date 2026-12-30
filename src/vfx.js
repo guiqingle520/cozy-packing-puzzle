@@ -1,5 +1,6 @@
 import { roundRectPath } from "./art.js";
 
+const WIN_WAVE_TIMES = [0.28, 0.59, 0.78];
 const TAU = Math.PI * 2;
 const PAPER = "#fffaf0";
 const CREAM = "#fff4cc";
@@ -294,6 +295,7 @@ function atmosphere(profile, count) {
 export class CozyVfx {
   constructor() {
     this.motion = globalThis.window?.matchMedia?.("(prefers-reduced-motion: reduce)");
+    this.reduceMotion = false;
     this.width = 0;
     this.height = 0;
     this.dpr = 1;
@@ -312,7 +314,21 @@ export class CozyVfx {
   }
 
   get reducedMotion() {
-    return Boolean(this.motion?.matches);
+    return this.reduceMotion || Boolean(this.motion?.matches);
+  }
+
+  clearDecorativeMotion() {
+    this.particles.length = 0;
+    this.shootingStar = null;
+    if (this.win) this.win.wave = WIN_WAVE_TIMES.length;
+    for (const state of this.pieces.values()) {
+      state.slide = null;
+      state.tiltTarget = 0;
+      for (const key of ["xScale", "yScale", "angle", "shake", "tilt", "lift"]) {
+        state[key].value = 0;
+        state[key].velocity = 0;
+      }
+    }
   }
 
   resize(viewW, viewH, dpr = 1) {
@@ -925,9 +941,12 @@ export class CozyVfx {
   advanceWin(dt) {
     const win = this.win;
     win.age += dt;
-    const waves = this.reducedMotion ? [] : [0.28, 0.59, 0.78];
+    if (this.reducedMotion) {
+      win.wave = WIN_WAVE_TIMES.length;
+      return;
+    }
     const { x, y, w, h } = win.board;
-    while (win.wave < waves.length && win.age >= waves[win.wave]) {
+    while (win.wave < WIN_WAVE_TIMES.length && win.age >= WIN_WAVE_TIMES[win.wave]) {
       const wave = win.wave++;
       const cx = x + w * [0.18, 0.83, 0.53][wave];
       const cy = y + h * [0.65, 0.58, 0.36][wave];

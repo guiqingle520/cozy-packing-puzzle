@@ -1,3 +1,5 @@
+import { getExperiencePreferences } from "./experience-preferences.js";
+
 export const BACKUP_FORMAT = "cozy-pack-collection-backup";
 export const BACKUP_SCHEMA_VERSION = 1;
 export const MAX_BACKUP_BYTES = 1024 * 1024;
@@ -489,7 +491,6 @@ export function applyBackupToProgress(currentProgress, restoredData, { levels = 
     randomCleared: isValidRandomCleared(restoredData?.randomCleared) ? restoredData.randomCleared : 0,
     lastLevelId,
     firstBoxGuideDone: Boolean(currentProgress?.firstBoxGuideDone || hasCompletedAny),
-    muted: Boolean(currentProgress?.muted),
-    bgmEnabled: currentProgress?.bgmEnabled !== undefined ? Boolean(currentProgress.bgmEnabled) : true,
+    ...getExperiencePreferences(currentProgress),
   };
 }
