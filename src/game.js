@@ -90,6 +90,13 @@ const MAX_UNDO_STEPS = 40;
 const TOUCH_LIFT_MIN_PX = 46;
 const TOUCH_LIFT_MAX_PX = 76;
 const THUMBNAIL_CSS_SIZE = 48;
+const TRAY_LABEL_SPACE_PX = 18;
+// 槽位高度达到该值时，名称和物件都有宽裕空间。
+const TRAY_COMFORT_SLOT_H_PX = 80;
+// 手机上物件名称是规则提示的依据，槽位偏小时也保留名称，只让物件缩小一些。
+const PHONE_TRAY_MIN_LABEL_SLOT_W_PX = 52;
+const PHONE_TRAY_MIN_LABEL_SLOT_H_PX = 52;
+const PHONE_TRAY_COMPACT_LABEL_SPACE_PX = 14;
 
 const thumbnailCache = new Map();
 
@@ -736,6 +743,15 @@ function computeLayout() {
   arrangeTrayPieces();
 }
 
+// 托盘名称预留高度：宽裕时留整行，手机槽位偏小时压缩行高，放不下才隐藏
+function getTrayLabelSpace(slotW, slotH, phone) {
+  if (slotW >= (phone ? 64 : 94) && slotH >= TRAY_COMFORT_SLOT_H_PX) return TRAY_LABEL_SPACE_PX;
+  if (phone && slotW >= PHONE_TRAY_MIN_LABEL_SLOT_W_PX && slotH >= PHONE_TRAY_MIN_LABEL_SLOT_H_PX) {
+    return PHONE_TRAY_COMPACT_LABEL_SPACE_PX;
+  }
+  return 0;
+}
+
 // 托盘物件按固定 traySlot 美观排布
 function arrangeTrayPieces() {
   const { trayRect, cellSize, phone, singleRow } = layout;
@@ -745,7 +761,7 @@ function arrangeTrayPieces() {
   const pad = phone ? 2 : 10;
   const slotW = (trayRect.w - pad * 2) / cols;
   const slotH = (trayRect.h - pad * 2) / rows;
-  const labelSpace = slotW >= (phone ? 64 : 94) && slotH >= 80 ? 18 : 0;
+  const labelSpace = getTrayLabelSpace(slotW, slotH, phone);
   const sizes = pieces.map(p => getShapeSize(rotateCells(p.cells, p.rot)));
   const maxDim = Math.max(2, ...sizes.map(sz => Math.max(sz.w, sz.h)));
 
