@@ -1,5 +1,6 @@
 import { BONUS_LEVELS } from "./bonus-levels.js";
 import { RAINY_POST_OFFICE_LEVELS } from "./rainy-post-office.js";
+import { SUMMER_NIGHT_MARKET_LEVELS } from "./summer-night-market.js";
 
 // 四季正篇与番外手工收纳关卡（每关均可严丝合缝填满所有可用格子）
 // cells: 物品在旋转 0° 时的局部坐标 [col, row]
@@ -1086,6 +1087,15 @@ export const LEVEL_GROUPS = [
     artwork: {
       url: new URL("./assets/rainy-post-office.jpg", import.meta.url).href,
       description: "雨中的石板小巷，邮局亮着暖灯，红邮筒立在门旁，邮车正驶向街角。",
+    },
+  },
+  {
+    title: "夏夜市集",
+    issue: 2,
+    levels: SUMMER_NIGHT_MARKET_LEVELS,
+    artwork: {
+      url: new URL("./assets/summer-night-market.jpg", import.meta.url).href,
+      description: "江南水乡的夏夜市集，红灯笼沿河亮起，女摊主理着小车，阿婆卖冰粉，小女孩举着棉花糖，橘猫睡在石阶上。",
     },
   },
   { title: "番外", levels: BONUS_LEVELS },
