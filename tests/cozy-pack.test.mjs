@@ -116,7 +116,7 @@ test("geometry: areCellsAdjacent 仅判定四邻接", () => {
 });
 
 test("levels: 全部剧情关卡可严丝合缝填满且规则成立", () => {
-  assert.equal(LEVELS.length, 22);
+  assert.equal(LEVELS.length, 26);
   const levelIds = new Set();
   for (const level of LEVELS) {
     assert.ok(!levelIds.has(level.id), `重复关卡 ID：${level.id}`);
@@ -137,6 +137,8 @@ test("levels: 每期四关，明信片拼图兼容已通关的雨巷寄信匣", 
   const firstSeries = monthlySeries[0];
   assert.equal(firstSeries.title, "雨天邮局");
   assert.deepEqual(firstSeries.levels.map((level) => level.id), [17, 20, 21, 22]);
+  assert.equal(monthlySeries[1].title, "夏夜市集");
+  assert.deepEqual(monthlySeries[1].levels.map((level) => level.id), [23, 24, 25, 26]);
   assert.deepEqual(getThemePostcardProgress(firstSeries, { 17: true, 18: true }), {
     unlocked: [true, false, false, false], count: 1, total: 4, isComplete: false,
   });

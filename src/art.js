@@ -1644,6 +1644,210 @@ function drawPieceDoodle(ctx, piece, cells, originX, originY, s) {
       // 束带蝴蝶结腰封
       ctx.fillRect(mx - r * 0.66, my - r * 0.12, r * 1.32, r * 0.24);
     }
+  } else if (k === "pricesign") {
+    // 手写价目牌：小木牌与挂绳
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.46, my - r * 0.4);
+    ctx.lineTo(mx, my - r * 0.84);
+    ctx.lineTo(mx + r * 0.46, my - r * 0.4);
+    ctx.stroke();
+    ctx.fillStyle = "#d9a66c";
+    roundRectPath(ctx, mx - r * 0.76, my - r * 0.42, r * 1.52, r * 1.12, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = "#fffaf0";
+    for (const [offsetY, width] of [[-0.12, 0.9], [0.18, 0.62], [0.46, 0.76]]) {
+      ctx.beginPath();
+      ctx.moveTo(mx - r * 0.48, my + r * offsetY);
+      ctx.lineTo(mx - r * 0.48 + r * width, my + r * offsetY);
+      ctx.stroke();
+    }
+  } else if (k === "bingfen") {
+    // 红糖冰粉：玻璃碗、糖水冰块与桂花碎
+    ctx.fillStyle = "#e4f1ee";
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.84, my - r * 0.28);
+    ctx.lineTo(mx + r * 0.84, my - r * 0.28);
+    ctx.quadraticCurveTo(mx + r * 0.7, my + r * 0.66, mx, my + r * 0.68);
+    ctx.quadraticCurveTo(mx - r * 0.7, my + r * 0.66, mx - r * 0.84, my - r * 0.28);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#a85a2a";
+    ctx.beginPath();
+    ctx.ellipse(mx, my - r * 0.28, r * 0.72, r * 0.26, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "rgba(255, 244, 224, 0.75)";
+    for (const offsetX of [-0.4, 0.18]) {
+      ctx.fillRect(mx + r * offsetX, my - r * 0.38, r * 0.2, r * 0.18);
+    }
+    ctx.fillStyle = "#ffd45c";
+    for (const [offsetX, offsetY] of [[-0.08, -0.2], [0.44, -0.3], [-0.46, -0.16]]) {
+      ctx.beginPath();
+      ctx.arc(mx + r * offsetX, my + r * offsetY, r * 0.07, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.3, my + r * 0.84);
+    ctx.lineTo(mx + r * 0.3, my + r * 0.84);
+    ctx.stroke();
+  } else if (k === "soda") {
+    // 玻璃瓶老汽水：瓶盖、橘子汽水与气泡
+    ctx.fillStyle = "#f7a84a";
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.18, my - r * 0.76);
+    ctx.lineTo(mx + r * 0.18, my - r * 0.76);
+    ctx.lineTo(mx + r * 0.18, my - r * 0.44);
+    ctx.quadraticCurveTo(mx + r * 0.4, my - r * 0.24, mx + r * 0.4, my + r * 0.04);
+    ctx.lineTo(mx + r * 0.4, my + r * 0.86);
+    ctx.lineTo(mx - r * 0.4, my + r * 0.86);
+    ctx.lineTo(mx - r * 0.4, my + r * 0.04);
+    ctx.quadraticCurveTo(mx - r * 0.4, my - r * 0.24, mx - r * 0.18, my - r * 0.44);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#d6534a";
+    roundRectPath(ctx, mx - r * 0.24, my - r * 0.92, r * 0.48, r * 0.18, 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#fffaf0";
+    ctx.fillRect(mx - r * 0.36, my + r * 0.12, r * 0.72, r * 0.34);
+    for (const [offsetX, offsetY] of [[-0.12, -0.2], [0.16, -0.04], [0.04, 0.66]]) {
+      ctx.beginPath();
+      ctx.arc(mx + r * offsetX, my + r * offsetY, r * 0.07, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (k === "xiaolongbao") {
+    // 小笼包：竹蒸笼与三只带褶的包子
+    ctx.fillStyle = "#fff8e8";
+    for (const [offsetX, offsetY] of [[-0.44, -0.08], [0.44, -0.08], [0, -0.28]]) {
+      const px = mx + r * offsetX;
+      const py = my + r * offsetY;
+      ctx.beginPath();
+      ctx.moveTo(px - r * 0.36, py + r * 0.24);
+      ctx.quadraticCurveTo(px - r * 0.34, py - r * 0.24, px, py - r * 0.4);
+      ctx.quadraticCurveTo(px + r * 0.34, py - r * 0.24, px + r * 0.36, py + r * 0.24);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(px - r * 0.12, py - r * 0.1);
+      ctx.lineTo(px, py - r * 0.34);
+      ctx.lineTo(px + r * 0.12, py - r * 0.1);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#d9a85f";
+    roundRectPath(ctx, mx - r * 0.9, my + r * 0.14, r * 1.8, r * 0.62, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.9, my + r * 0.44);
+    ctx.lineTo(mx + r * 0.9, my + r * 0.44);
+    ctx.stroke();
+  } else if (k === "grillsausage") {
+    // 烤肠：竹签串起的焦香烤肠与刀花
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.86, my + r * 0.86);
+    ctx.lineTo(mx - r * 0.4, my + r * 0.4);
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(mx + r * 0.08, my - r * 0.08);
+    ctx.rotate(-Math.PI / 4);
+    ctx.fillStyle = "#c9603c";
+    roundRectPath(ctx, -r * 0.76, -r * 0.28, r * 1.52, r * 0.56, r * 0.28);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = "#ffd9a8";
+    for (const offsetX of [-0.34, 0.04, 0.42]) {
+      ctx.beginPath();
+      ctx.moveTo(r * (offsetX - 0.1), -r * 0.14);
+      ctx.lineTo(r * (offsetX + 0.08), r * 0.14);
+      ctx.stroke();
+    }
+    ctx.restore();
+  } else if (k === "cottoncandy") {
+    // 棉花糖：竹签与蓬松糖云
+    ctx.beginPath();
+    ctx.moveTo(mx, my + r * 0.16);
+    ctx.lineTo(mx, my + r * 0.9);
+    ctx.stroke();
+    ctx.fillStyle = "#f7b4cc";
+    ctx.beginPath();
+    for (let i = 0; i < 7; i++) {
+      const angle = (i * Math.PI * 2) / 7;
+      const px = mx + Math.cos(angle) * r * 0.42;
+      const py = my - r * 0.26 + Math.sin(angle) * r * 0.34;
+      ctx.moveTo(px + r * 0.3, py);
+      ctx.arc(px, py, r * 0.3, 0, Math.PI * 2);
+    }
+    ctx.stroke();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(mx, my - r * 0.26, r * 0.44, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (k === "sparkler") {
+    // 仙女棒：细杆与四散火星
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.7, my + r * 0.84);
+    ctx.lineTo(mx + r * 0.16, my - r * 0.16);
+    ctx.stroke();
+    ctx.strokeStyle = "#e69a2e";
+    for (let i = 0; i < 8; i++) {
+      const angle = (i * Math.PI) / 4;
+      const length = i % 2 === 0 ? 0.66 : 0.46;
+      ctx.beginPath();
+      ctx.moveTo(mx + r * (0.16 + Math.cos(angle) * 0.2), my + r * (-0.16 + Math.sin(angle) * 0.2));
+      ctx.lineTo(
+        mx + r * (0.16 + Math.cos(angle) * length),
+        my + r * (-0.16 + Math.sin(angle) * length),
+      );
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#ffd45c";
+    ctx.beginPath();
+    ctx.arc(mx + r * 0.16, my - r * 0.16, r * 0.15, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (k === "coinbox") {
+    // 零钱铁盒：投币口与两枚硬币
+    ctx.fillStyle = "#f4cf62";
+    for (const offsetX of [-0.3, 0.34]) {
+      ctx.beginPath();
+      ctx.arc(mx + r * offsetX, my - r * 0.42, r * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#8fb89a";
+    roundRectPath(ctx, mx - r * 0.78, my - r * 0.22, r * 1.56, r * 0.98, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(mx - r * 0.3, my + r * 0.02);
+    ctx.lineTo(mx + r * 0.3, my + r * 0.02);
+    ctx.stroke();
+    ctx.fillStyle = "#fffaf0";
+    ctx.beginPath();
+    ctx.arc(mx, my + r * 0.42, r * 0.12, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (k === "paperlantern") {
+    // 纸灯笼：提绳、竹骨与流苏
+    ctx.beginPath();
+    ctx.moveTo(mx, my - r * 0.92);
+    ctx.lineTo(mx, my - r * 0.6);
+    ctx.moveTo(mx, my + r * 0.6);
+    ctx.lineTo(mx, my + r * 0.92);
+    ctx.stroke();
+    ctx.fillStyle = "#ee8266";
+    ctx.beginPath();
+    ctx.ellipse(mx, my, r * 0.66, r * 0.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(mx, my, r * 0.28, r * 0.6, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = "#8c5a43";
+    for (const offsetY of [-0.68, 0.52]) {
+      ctx.fillRect(mx - r * 0.32, my + r * offsetY, r * 0.64, r * 0.16);
+    }
   } else {
     // 兜底：精致四叶小花徽记
     ctx.fillStyle = piece.accent;

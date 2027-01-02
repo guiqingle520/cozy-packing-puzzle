@@ -324,6 +324,15 @@ const KIND_NOTES = {
   journal: "夹着车票与落叶的旅途记忆。",
   postcard: "寄给未来自己的一封手写信。",
   buckle: "拧动发条，让旧时光叮咚作响。",
+  pricesign: "一笔一画写下的开张勇气。",
+  bingfen: "红糖水一浇，暑气就散了大半。",
+  soda: "起子一撬，童年的气泡冒了出来。",
+  xiaolongbao: "掀开笼盖，先被热气抱了个满怀。",
+  grillsausage: "在铁板上滚一圈，香味先去招客。",
+  cottoncandy: "把一小朵晚霞缠在竹签上。",
+  sparkler: "挥一挥，在夜里画出一圈光。",
+  coinbox: "叮当一声，都是今晚的收成。",
+  paperlantern: "提着它走，夜路也变得柔软。",
 };
 
 function isFirstBoxGuideEligible(lvlObj) {
